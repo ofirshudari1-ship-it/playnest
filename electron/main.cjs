@@ -9,7 +9,7 @@ const { autoUpdater } = require('electron-updater');
 
 const store = require('./store.cjs');
 const { UPDATE_CHECK_INTERVAL_MS, FIRST_CHECK_DELAY_MS, shouldRunPeriodicCheck, shouldPromptForVersion, isCheckOverdue } = require('./update-schedule.cjs');
-const { runFullScan } = require('./scanner.cjs');
+const { runFullScan, findRealExecutable } = require('./scanner.cjs');
 const { fetchCoverForItem, fileToDataUrl } = require('./steamgriddb.cjs');
 const { getHardwareProfile } = require('./hardware.cjs');
 const { DEFAULT_STEAMGRID_API_KEY } = require('./config.cjs');
@@ -876,7 +876,9 @@ if (!gotSingleInstanceLock) {
     // days shouldn't have to wait up to another 30 minutes after opening it
     // for an overdue rescan), then the recurring poll for as long as the app
     // process stays alive.
-    runAutoRescanIfDue();
+    // After an upgrade the saved library still holds entries from the old scanner (no
+    // exe, installer files): rescan once with the stored options so Play works.
+    runAutoRescanIfDue(store.get('scannerVersion') !== app.getVersion());
     setInterval(runAutoRescanIfDue, AUTO_RESCAN_POLL_MS);
     // Non-blocking; give the window a few seconds to settle before hitting
     // the network so first-launch feels snappy.
@@ -1007,26 +1009,35 @@ ipcMain.handle('scan:start', async (event, options) => {
 // "Never / Daily / Weekly" choice. Runs quietly: no progress toasts, just a
 // 'library:updated' push so any open window's grid refreshes if anything
 // changed, the same way it already does after cover art finishes fetching.
+function allDrivePaths() {
+  const out = [];
+  for (let c = 67; c <= 90; c++) { const p = `${String.fromCharCode(c)}:\\`; if (fs.existsSync(p)) out.push(p); }
+  return out;
+}
+
 let autoRescanInFlight = false;
-async function runAutoRescanIfDue() {
+async function runAutoRescanIfDue(force = false) {
   if (autoRescanInFlight) return;
   const settings = store.getSettings();
   const hours = Number(settings.autoRescanHours) || 0;
   // Never auto-scan before the user has been through setup at least once —
   // a silent scan on a profile that hasn't opted into scanning yet would be
   // a surprising filesystem/registry read the user never asked for.
-  if (hours <= 0 || !settings.setupWizardSeen) return;
+  if ((!force && hours <= 0) || !settings.setupWizardSeen) return;
 
   const lastScan = store.get('lastScan');
   const dueAt = lastScan ? new Date(lastScan).getTime() + hours * 60 * 60 * 1000 : 0;
-  if (Date.now() < dueAt) return;
+  if (!force && Date.now() < dueAt) return;
 
   autoRescanInFlight = true;
   try {
     const previousCount = store.get('library').length;
-    const options = store.get('lastScanOptions') || { drives: [], deepScan: false };
+    // No remembered scope (profile scanned before options were stored): scan every drive deeply,
+    // never the registry only - that would silently drop games found by an earlier deep scan.
+    const options = store.get('lastScanOptions') || { drives: allDrivePaths(), deepScan: true };
     const rawItems = await runFullScan(options, () => {});
     const merged = mergeScanResults(rawItems);
+    if (force) store.set('scannerVersion', app.getVersion());
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('library:updated');
 
     const added = merged.length - previousCount;
@@ -1470,6 +1481,9 @@ function performLaunch(id) {
     touchLastPlayed(id);
     return { ok: true };
   }
+
+  // Entries saved by an older scanner may have no exe: resolve it now from the install folder.
+  if (!item.executable && item.installPath) item.executable = findRealExecutable(item.installPath, item.name) || undefined;
 
   if (item.executable && fs.existsSync(item.executable)) {
     try {

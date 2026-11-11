@@ -573,7 +573,7 @@ async function runFullScan({ drives = [], deepScan = false }, onProgress) {
   return usable;
 }
 
-module.exports = { runFullScan };
+module.exports = { runFullScan, findRealExecutable };
 // Pure helpers exported for unit testing only (tests/scanner.test.cjs) — not
 // part of the app's runtime IPC surface.
 module.exports._internal = { isLaunchableExe, normalizeForDedup, dedupeByName, isUsableEntry, guessGenre };

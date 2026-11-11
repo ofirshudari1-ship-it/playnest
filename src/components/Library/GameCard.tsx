@@ -85,7 +85,7 @@ export default function GameCard({ item, onOpen, selectMode, isSelected }: Props
             alt={item.name}
             loading="lazy"
             crossOrigin="anonymous"
-            style={coverLoaded ? undefined : { display: 'none' }}
+            style={coverLoaded ? undefined : { opacity: 0, position: 'absolute' }}
             onLoad={(e) => { setCoverLoaded(true); sampleColor(e.currentTarget); }}
             onError={() => setCoverLoaded(true)}
           />
