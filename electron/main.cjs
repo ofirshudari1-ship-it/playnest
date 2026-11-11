@@ -1136,7 +1136,9 @@ const coverDataUrlCache = new Map();
 function getCoverDataUrl(itemId, userDataPath) {
   if (coverDataUrlCache.has(itemId)) return coverDataUrlCache.get(itemId);
   const coverPath = path.join(userDataPath, 'covers', `${itemId}.jpg`);
-  const dataUrl = fs.existsSync(coverPath) ? fileToDataUrl(coverPath) : null;
+  // file:// URL instead of a base64 data URL: no synchronous read+encode of every cover
+  // and no multi-MB IPC payload, so the grid shows images as the browser decodes them.
+  const dataUrl = fs.existsSync(coverPath) ? require('url').pathToFileURL(coverPath).href : null;
   coverDataUrlCache.set(itemId, dataUrl);
   return dataUrl;
 }
@@ -1266,6 +1268,10 @@ function localDateKey(date) {
 
 // Also bumps launchCount, which existed on the LibraryItem type before this
 // feature but was never actually incremented anywhere until now.
+function notifyLibraryUpdated() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('library:updated');
+}
+
 function touchLastPlayed(id) {
   const library = store.get('library');
   store.set('library', library.map((item) => (item.id === id
@@ -1275,6 +1281,8 @@ function touchLastPlayed(id) {
   const today = localDateKey(new Date());
   const days = store.getActivityDays();
   if (!days.includes(today)) store.set('activityDays', [...days, today].sort());
+
+  notifyLibraryUpdated();
 
   // Every real launch can move the streak and the "last played" quick-action —
   // keep the widget live without the user reopening it. Safe to call before
@@ -1394,6 +1402,7 @@ function addPlaytimeMinutes(id, minutes) {
     'library',
     library.map((item) => (item.id === id ? { ...item, totalPlaytimeMinutes: (item.totalPlaytimeMinutes || 0) + minutes } : item))
   );
+  notifyLibraryUpdated();
 }
 
 // Steam/Epic games hand off entirely to their own launcher via a protocol URL, so we
@@ -1402,6 +1411,23 @@ function addPlaytimeMinutes(id, minutes) {
 // 'exit' event to time the session. This is inherently approximate: a game whose .exe
 // is really a launcher that starts the real game and quits will under-report playtime,
 // the same limitation any tool without Steam's own instrumentation has.
+// Performance Mode in action: switch Windows to the High performance plan while a game
+// started from Playnest runs, and put the previous plan back when it exits. Returns the
+// restore function (a no-op if the plan was already High performance or can't be read).
+function boostPowerPlan() {
+  try {
+    const out = execSync('powercfg /getactivescheme', { encoding: 'utf8', windowsHide: true });
+    if (out.toLowerCase().includes(POWER_PLANS.performance)) return () => {};
+    const previous = Object.values(POWER_PLANS).find((guid) => out.toLowerCase().includes(guid));
+    execSync(`powercfg /setactive ${POWER_PLANS.performance}`, { windowsHide: true });
+    return () => {
+      try { execSync(`powercfg /setactive ${previous || POWER_PLANS.balanced}`, { windowsHide: true }); } catch { /* keep going */ }
+    };
+  } catch {
+    return () => {};
+  }
+}
+
 function performLaunch(id) {
   const item = findItem(id);
   if (!item) return { ok: false, error: 'Item not found' };
@@ -1415,12 +1441,16 @@ function performLaunch(id) {
   if (item.executable && fs.existsSync(item.executable)) {
     try {
       const startedAt = Date.now();
+      const restorePlan = boostPowerPlan();
       const child = spawn(item.executable, [], {
         cwd: path.dirname(item.executable),
         detached: true,
         stdio: 'ignore'
       });
-      child.on('exit', () => addPlaytimeMinutes(id, Math.round((Date.now() - startedAt) / 60000)));
+      child.on('exit', () => {
+        restorePlan();
+        addPlaytimeMinutes(id, Math.round((Date.now() - startedAt) / 60000));
+      });
       child.on('error', () => shell.openPath(item.executable));
       child.unref();
     } catch {

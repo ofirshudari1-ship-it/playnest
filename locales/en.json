@@ -318,7 +318,7 @@
     "whatsHappeningTitle": "💡 What's actually happening",
     "whatsHappening1": "writes the real AutoGameModeEnabled registry value Windows itself reads.",
     "whatsHappening2": "calls Windows' own powercfg tool — the same one Control Panel uses.",
-    "whatsHappening3": "These are two different, independent Windows features — turning on Game Mode doesn't change your power plan, and vice versa."
+    "whatsHappening3": "Automatic boost: when you start a game from Playnest, Windows switches to High performance and goes back to your previous plan when the game closes (for games launched directly, not through Steam/Epic)."
   },
   "streakTracker": {
     "title": "🔥 Gaming Streak",

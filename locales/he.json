@@ -318,7 +318,7 @@
     "whatsHappeningTitle": "💡 מה קורה בפועל",
     "whatsHappening1": "כותב לערך הרישום האמיתי AutoGameModeEnabled ש-Windows עצמו קורא.",
     "whatsHappening2": "קורא לכלי powercfg של Windows עצמו — אותו כלי שבו משתמש לוח הבקרה.",
-    "whatsHappening3": "מדובר בשני פיצ'רים שונים ועצמאיים של Windows — הפעלת Game Mode לא משנה את תוכנית הצריכה, ולהפך."
+    "whatsHappening3": "הגברה אוטומטית: כשמפעילים משחק מ-Playnest, Windows עובר לתוכנית ביצועים גבוהים וחוזר לתוכנית הקודמת כשהמשחק נסגר (למשחקים שמופעלים ישירות, לא דרך Steam/Epic)."
   },
   "streakTracker": {
     "title": "🔥 רצף גיימינג",

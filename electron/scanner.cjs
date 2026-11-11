@@ -125,6 +125,30 @@ const INSTALLER_CAMEL_RE = /[a-z](Setup|Install|Uninstall|Redist)/;
 // Never a launch target: Windows Installer cache, setup package caches.
 const INSTALLER_PATH_RE = /[\\/](windows[\\/]installer|package cache|installer2)[\\/]|intel package cache/i;
 
+// Helpers that ship next to a game's real exe but must never be what "Play" starts.
+const HELPER_EXE_RE = /crash|report|handler|helper|sender|uploader|urlhelper|bugsplat|easyanticheat|eac_|benchmark|config|prereq|dxsetup|ue4prereq|vc_?redist|cleanup|diagnos/i;
+
+const SIDE_FOLDER_RE = /(^|[\\/])(_?cracks?|_?online ?fix|_?redist|support|tools|extras)([\\/]|$)/i;
+
+// Pick the real game exe: name match with the folder first, then the largest non-helper
+// exe (games' main binary is almost always the biggest), shallowest as the last tie-break.
+function pickMainExe(relPaths, cwd, displayName) {
+  const notHelpers = relPaths.filter((m) => !HELPER_EXE_RE.test(path.basename(m)));
+  // Crack/redist/support subfolders hold patched copies and tools, not the main exe.
+  const nonHelpers = notHelpers.filter((m) => !SIDE_FOLDER_RE.test(m));
+  const pool = nonHelpers.length ? nonHelpers : (notHelpers.length ? notHelpers : relPaths);
+  const wanted = normalizeVendorName(displayName);
+  const byName = pool.find((m) => normalizeVendorName(path.basename(m, '.exe')) === wanted);
+  if (byName) return byName;
+  const sized = pool.map((m) => {
+    let size = 0;
+    try { size = fs.statSync(path.join(cwd, m)).size; } catch { /* unreadable: size 0 */ }
+    return { m, size, depth: m.split(/[\\/]/).length };
+  });
+  sized.sort((a, b) => b.size - a.size || a.depth - b.depth);
+  return sized[0].m;
+}
+
 function isLaunchableExe(exePath) {
   const base = path.basename(exePath, path.extname(exePath));
   return !NON_LAUNCHABLE_EXE_RE.test(base) && !INSTALLER_WORD_RE.test(base)
@@ -336,7 +360,10 @@ async function scanEpic(onProgress) {
         genre: guessGenre(data.DisplayName),
         executable: data.InstallLocation && data.LaunchExecutable ? path.join(data.InstallLocation, data.LaunchExecutable) : null,
         uninstallCommand: null,
-        launchCommand: null
+        // Launch through the Epic launcher so login/DRM works; direct exe launch skips it.
+        launchCommand: data.AppName && data.CatalogNamespace && data.CatalogItemId
+          ? `com.epicgames.launcher://apps/${data.CatalogNamespace}%3A${data.CatalogItemId}%3A${data.AppName}?action=launch&silent=true`
+          : null
       });
     } catch (err) {
       onProgress?.({ key: 'scan.epicManifestSkipped', vars: { error: err.message } });
@@ -354,17 +381,14 @@ function findRealExecutable(installLocation, displayName) {
   if (!installLocation || !fs.existsSync(installLocation)) return null;
   let matches = [];
   try {
-    matches = fg.sync(['*.exe', '*/*.exe'], { cwd: installLocation, suppressErrors: true });
+    matches = fg.sync(['*.exe', '*/*.exe', '*/*/*.exe', '*/*/*/*.exe'], { cwd: installLocation, suppressErrors: true });
   } catch {
     return null;
   }
   const launchable = matches.filter(isLaunchableExe);
   if (launchable.length === 0) return null;
 
-  const normalizedName = normalizeVendorName(displayName);
-  const byNameMatch = launchable.find((m) => normalizeVendorName(path.basename(m, '.exe')) === normalizedName);
-  const chosen = byNameMatch || launchable.sort((a, b) => a.split(/[\\/]/).length - b.split(/[\\/]/).length)[0];
-  return path.join(installLocation, chosen);
+  return path.join(installLocation, pickMainExe(launchable, installLocation, displayName));
 }
 
 // Node's fs.*Sync calls (readdirSync/statSync/existsSync, and fast-glob's .sync())
@@ -482,9 +506,7 @@ async function scanDriveFolders(drives, knownInstallPaths, knownPublishers, onPr
         const launchable = exeMatches.filter(isLaunchableExe);
         if (launchable.length === 0) continue;
 
-        const normalizedFolder = normalizeVendorName(dir.name);
-        const byNameMatch = launchable.find((m) => normalizeVendorName(path.basename(m, '.exe')) === normalizedFolder);
-        const chosenExe = byNameMatch || launchable.sort((a, b) => a.split(/[\\/]/).length - b.split(/[\\/]/).length)[0];
+        const chosenExe = pickMainExe(launchable, fullPath, dir.name);
 
         const folderGenre = guessGenre(dir.name);
         let bigExe = false; // a 30 MB+ exe in a drive-root folder is a game, not a small utility
