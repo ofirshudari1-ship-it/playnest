@@ -473,7 +473,7 @@ async function scanDriveFolders(drives, knownInstallPaths, knownPublishers, onPr
         onProgress?.({ key: 'scan.checkingPath', vars: { path: fullPath } });
         let exeMatches = [];
         try {
-          exeMatches = fg.sync(['*.exe', '*/*.exe', '*/*/*.exe'], { cwd: fullPath, suppressErrors: true });
+          exeMatches = fg.sync(['*.exe', '*/*.exe', '*/*/*.exe', '*/*/*/*.exe'], { cwd: fullPath, suppressErrors: true });
         } catch {
           exeMatches = [];
         }
@@ -487,7 +487,9 @@ async function scanDriveFolders(drives, knownInstallPaths, knownPublishers, onPr
         const chosenExe = byNameMatch || launchable.sort((a, b) => a.split(/[\\/]/).length - b.split(/[\\/]/).length)[0];
 
         const folderGenre = guessGenre(dir.name);
-        const folderLooksLikeGame = isGameLib || folderGenre || isLikelyGame(dir.name, null, fullPath);
+        let bigExe = false; // a 30 MB+ exe in a drive-root folder is a game, not a small utility
+        try { bigExe = fs.statSync(path.join(fullPath, chosenExe)).size >= 30 * 1024 * 1024; } catch { /* ignore */ }
+        const folderLooksLikeGame = isGameLib || folderGenre || isLikelyGame(dir.name, null, fullPath) || (folder === '' && bigExe);
         if (folder === '' && !folderLooksLikeGame) continue; // drive root: games only, no random app folders
         found.push({
           id: makeId('folder', fullPath),
@@ -534,11 +536,13 @@ async function runFullScan({ drives = [], deepScan = false }, onProgress) {
     folderItems = await scanDriveFolders(drives, allKnown, knownPublishers, onProgress);
   }
 
-  const deduped = dedupeByName([...steamGames, ...epicGames, ...registryItems, ...folderItems]);
   // Never show a tile the user can't act on — if we can't find a real, launchable
   // executable AND can't find the install folder either, it isn't a working shortcut.
-  const usable = deduped.filter(isUsableEntry);
-  const dropped = deduped.length - usable.length;
+  // Filter BEFORE deduping: a dead registry entry (stale uninstall key) must not win the
+  // name-dedupe and hide the real, working folder-scan copy of the same game.
+  const all = [...steamGames, ...epicGames, ...registryItems, ...folderItems];
+  const usable = dedupeByName(all.filter(isUsableEntry));
+  const dropped = all.length - usable.length;
   onProgress?.(
     dropped > 0
       ? { key: 'scan.foundItemsSkipped', vars: { count: usable.length, skipped: dropped } }
