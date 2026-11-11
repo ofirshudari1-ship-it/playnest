@@ -141,6 +141,9 @@
     "stepOf": "שלב {n} מתוך 3",
     "startingScan":"מתחיל סריקה..."
   },
+  "launch": {
+    "starting": "מפעיל את {name}…"
+  },
   "palette": {
     "title": "לוח פקודות",
     "placeholder": "חפשו משחק או הקלידו פקודה…",

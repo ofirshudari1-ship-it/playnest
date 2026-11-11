@@ -141,6 +141,9 @@
     "hideDrives": "Hide drive options",
     "stepOf": "Step {n} of 3"
   },
+  "launch": {
+    "starting": "Starting {name}…"
+  },
   "palette": {
     "title": "Command palette",
     "placeholder": "Search games or type a command…",

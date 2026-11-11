@@ -1472,12 +1472,32 @@ function restorePowerPlan() {
   planBeforeBoost = null;
 }
 
+function findStartScript(installPath) {
+  if (!installPath) return null;
+  try {
+    const name = fs.readdirSync(installPath).find((f) => /^[!_]?(start|play|launch|run)[\w .!-]*\.(bat|cmd)$/i.test(f));
+    return name ? path.join(installPath, name) : null;
+  } catch {
+    return null;
+  }
+}
+
 function performLaunch(id) {
   const item = findItem(id);
   if (!item) return { ok: false, error: 'Item not found' };
 
   if (item.launchCommand) {
     shell.openExternal(item.launchCommand);
+    touchLastPlayed(id);
+    return { ok: true };
+  }
+
+  // Some games ship their own start script (admin elevation, env vars) and don't run
+  // from the bare exe - e.g. "!start_sp26.bat". Prefer it; ShellExecute handles UAC.
+  // shortcut: no playtime tracking for script launches, upgrade by watching the install dir's processes.
+  const script = findStartScript(item.installPath);
+  if (script) {
+    shell.openPath(script);
     touchLastPlayed(id);
     return { ok: true };
   }

@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { LibraryItem } from '../../types';
 import { sourceLabel, formatBytes, isRecentlyAdded, STATUS_ICON, statusLabel } from '../../helpers';
-import { showToast } from '../../toast';
+import { launchGame } from '../../launch';
 import { useTranslation } from '../../i18n';
 
 interface Props {
@@ -36,8 +36,7 @@ export default function GameCard({ item, onOpen, selectMode, isSelected }: Props
 
   async function quickLaunch(e: MouseEvent) {
     e.stopPropagation();
-    const result = await window.playnest.launchItem(item.id);
-    if (!result.ok) showToast(result.error || 'Could not launch this item.', 'error');
+    await launchGame(item.id, item.name, t('app.somethingWentWrong'));
   }
 
   // Cards are the primary way to reach anything in the library grid, so they

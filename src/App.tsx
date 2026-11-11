@@ -25,6 +25,7 @@ import CommandPalette, { type PaletteAction } from './components/CommandPalette'
 import type { CompletionStatus, HardwareProfile, LibraryItem, Settings } from './types';
 import { groupItems, sortItems, computeNeedsAttention } from './helpers';
 import { showToast } from './toast';
+import { launchGame, onLaunching } from './launch';
 import { useTranslation, setLanguage } from './i18n';
 import { useGamepadNavigation } from './hooks/useGamepadNavigation';
 
@@ -87,6 +88,13 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [showWizard, setShowWizard] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
+  const [launchingName, setLaunchingName] = useState<string | null>(null);
+  useEffect(() => onLaunching(setLaunchingName), []);
+  useEffect(() => {
+    if (!launchingName) return undefined;
+    const timer = setTimeout(() => setLaunchingName(null), 5000); // games take a few seconds to show a window
+    return () => clearTimeout(timer);
+  }, [launchingName]);
   const [library, setLibrary] = useState<LibraryItem[]>([]);
   const [view, setView] = useState<ViewKey>('all');
   const [search, setSearch] = useState('');
@@ -345,7 +353,11 @@ export default function App() {
   }
 
   async function handleAction(action: 'launch' | 'openFolder', id: string) {
-    const result = action === 'launch' ? await window.playnest.launchItem(id) : await window.playnest.openFolder(id);
+    if (action === 'launch') {
+      await launchGame(id, library.find((i) => i.id === id)?.name || '', t('app.somethingWentWrong'));
+      return;
+    }
+    const result = await window.playnest.openFolder(id);
     if (!result.ok) showToast(result.error || t('app.somethingWentWrong'), 'error');
   }
 
@@ -620,6 +632,13 @@ export default function App() {
           </button>
           <button className="btn btn-danger" disabled={selectedIds.size === 0} onClick={() => setConfirmBulkUninstall(true)}>{t('app.uninstallAction')}</button>
           <button className="btn btn-secondary" onClick={exitSelectMode}>{t('app.doneAction')}</button>
+        </div>
+      )}
+
+      {launchingName && (
+        <div className="launch-overlay" role="status" aria-live="polite">
+          <div className="launch-spinner" aria-hidden="true" />
+          <div className="launch-title">{t('launch.starting', { name: launchingName })}</div>
         </div>
       )}
 
