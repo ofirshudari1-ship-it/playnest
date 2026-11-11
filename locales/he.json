@@ -89,6 +89,7 @@
     "launchedTimes": "{count} פעמים"
   },
   "emptyState": {
+    "scanNow": "סריקת המחשב עכשיו",
     "collectionTitle": "האוסף הזה ריק",
     "collectionHint": "פתחו פריט והוסיפו אותו לאוסף הזה מתוך מסך הפרטים שלו.",
     "gamesTitle": "לא נמצאו משחקים",

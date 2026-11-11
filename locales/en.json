@@ -89,6 +89,7 @@
     "launchedTimes": "{count} times"
   },
   "emptyState": {
+    "scanNow": "Scan my PC now",
     "collectionTitle": "This collection is empty",
     "collectionHint": "Open something and add it to this collection from its detail view.",
     "gamesTitle": "No games found",

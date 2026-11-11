@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDialog } from '../../hooks/useDialog';
 import type { CompletionStatus, HardwareProfile, LibraryItem } from '../../types';
 import { formatBytes, formatPlaytime, timeAgo, sourceLabel, similarItems, performanceVerdict, COMPLETION_STATUSES, STATUS_LABEL_KEYS } from '../../helpers';
 import { useTranslation } from '../../i18n';
@@ -25,6 +26,8 @@ export default function DetailModal({
   onUninstall, onToggleFavorite, onToggleHidden, onToggleCollection, onSetCompletionStatus
 }: Props) {
   const t = useTranslation();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialog(dialogRef);
   const [showCollections, setShowCollections] = useState(false);
   const similar = similarItems(item, library);
   const verdict = item.category === 'game'
@@ -34,7 +37,7 @@ export default function DetailModal({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" ref={dialogRef} role="dialog" aria-modal="true" aria-label={item.name} onClick={(e) => e.stopPropagation()}>
         <button className="close-x" onClick={onClose}>✕</button>
         <div className="modal-hero">
           {item.coverArt ? (

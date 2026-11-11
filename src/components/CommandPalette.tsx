@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryItem } from '../types';
 import type { ViewKey } from './Sidebar';
 import { useTranslation } from '../i18n';
+import { useDialog } from '../hooks/useDialog';
 
 export interface PaletteAction {
   id: string;
@@ -28,6 +29,8 @@ export default function CommandPalette({ library, actions, hiddenIds, onLaunch, 
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialog(dialogRef);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
@@ -59,20 +62,26 @@ export default function CommandPalette({ library, actions, hiddenIds, onLaunch, 
 
   return (
     <div className="palette-backdrop" onMouseDown={onClose}>
-      <div className="palette" role="dialog" aria-label={t('palette.title')} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="palette" ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('palette.title')} onMouseDown={(e) => e.stopPropagation()}>
         <input
           ref={inputRef}
           className="palette-input"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-activedescendant={rows[index] ? `palette-opt-${index}` : undefined}
           value={query}
           placeholder={t('palette.placeholder')}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <div className="palette-list" role="listbox">
+        <div className="palette-list" id="palette-list" role="listbox">
           {rows.length === 0 && <div className="palette-empty">{t('palette.empty')}</div>}
           {rows.map((r, i) => (
             <button
               key={r.key}
+              id={`palette-opt-${i}`}
+              tabIndex={-1}
               role="option"
               aria-selected={i === index}
               className={`palette-row ${i === index ? 'active' : ''}`}

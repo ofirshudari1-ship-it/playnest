@@ -201,18 +201,22 @@ export default function SettingsPanel({ library, settings, onSettingsChanged, on
   }
 
   const [tab, setTab] = useState<(typeof TABS)[number]>(() => {
-    const wanted = window.location.hash.slice(1);
-    window.location.hash = '';
+    const wanted = window.location.hash.slice(1); // cleared in the effect below: StrictMode runs this twice
     return (TABS as readonly string[]).includes(wanted) ? (wanted as (typeof TABS)[number]) : 'general';
   });
   const [query, setQuery] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (window.location.hash) window.location.hash = ''; }, []);
 
   // Settings search: hide every field whose text doesn't contain the query.
   useEffect(() => {
     const q = query.trim().toLowerCase();
     panelRef.current?.querySelectorAll<HTMLElement>('.settings-section .field').forEach((el) => {
       el.style.display = !q || (el.textContent || '').toLowerCase().includes(q) ? '' : 'none';
+    });
+    panelRef.current?.querySelectorAll<HTMLElement>('.settings-section').forEach((sec) => {
+      const anyShown = [...sec.querySelectorAll<HTMLElement>('.field')].some((f) => f.style.display !== 'none');
+      sec.style.display = q && !anyShown ? 'none' : '';
     });
   });
 

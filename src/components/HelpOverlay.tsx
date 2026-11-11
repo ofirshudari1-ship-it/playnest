@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useDialog } from '../hooks/useDialog';
 
 const SHORTCUTS = [
   { key: 'Ctrl+K', desc: 'Command palette (launch, navigate, settings)' },
@@ -17,6 +18,8 @@ interface HelpOverlayProps {
 }
 
 export default function HelpOverlay({ open, onClose }: HelpOverlayProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialog(dialogRef, open);
   useEffect(() => {
     if (!open) return;
     const handleEscape = (e: KeyboardEvent) => {
@@ -30,7 +33,7 @@ export default function HelpOverlay({ open, onClose }: HelpOverlayProps) {
 
   return (
     <div className="help-overlay" onClick={onClose}>
-      <div className="help-panel" onClick={(e) => e.stopPropagation()}>
+      <div className="help-panel" ref={dialogRef} role="dialog" aria-modal="true" aria-label="Keyboard Shortcuts" onClick={(e) => e.stopPropagation()}>
         <div className="help-header">
           <h2>⌨️ Keyboard Shortcuts</h2>
           <button className="help-close" onClick={onClose}>✕</button>

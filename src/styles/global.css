@@ -2166,3 +2166,5 @@ body.focus-mode { font-size: 120%; }
 body.focus-mode .game-card:focus-visible { outline: 3px solid var(--accent, #7053e5); transform: scale(1.06); }
 body.focus-mode .sidebar { opacity: .35; transition: opacity .2s; }
 body.focus-mode .sidebar:hover, body.focus-mode .sidebar:focus-within { opacity: 1; }
+.empty-state-title { font-size: 16px; color: var(--text); }
+.empty-state .btn { margin-top: 12px; }

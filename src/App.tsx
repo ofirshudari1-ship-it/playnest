@@ -581,8 +581,11 @@ export default function App() {
               {visible.length === 0 && (
                 <div className="empty-state">
                   <div className="empty-state-icon"><Icon name={emptyCopy.icon} size={34} /></div>
-                  <div style={{ fontSize: 16, color: 'var(--text)' }}>{t(emptyCopy.titleKey)}</div>
+                  <div className="empty-state-title">{t(emptyCopy.titleKey)}</div>
                   <div className="hint">{t(emptyCopy.hintKey)}</div>
+                  {library.length === 0 && (
+                    <button className="btn btn-primary" onClick={() => setShowWizard(true)}>{t('emptyState.scanNow')}</button>
+                  )}
                 </div>
               )}
 
