@@ -200,7 +200,11 @@ export default function SettingsPanel({ library, settings, onSettingsChanged, on
     }
   }
 
-  const [tab, setTab] = useState<(typeof TABS)[number]>('general');
+  const [tab, setTab] = useState<(typeof TABS)[number]>(() => {
+    const wanted = window.location.hash.slice(1);
+    window.location.hash = '';
+    return (TABS as readonly string[]).includes(wanted) ? (wanted as (typeof TABS)[number]) : 'general';
+  });
   const [query, setQuery] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
 

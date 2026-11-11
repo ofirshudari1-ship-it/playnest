@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, dialog, screen, globalShortcut, Notification, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, protocol, net, Tray, Menu, nativeImage, dialog, screen, globalShortcut, Notification, powerMonitor } = require('electron');
+protocol.registerSchemesAsPrivileged([{ scheme: 'pncover', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -848,6 +849,17 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+    // pncover://c/<id>.jpg -> userData/covers/<id>.jpg, with CORS so <img crossOrigin>
+    // can be sampled for the card glow (file:// images can't).
+    protocol.handle('pncover', async (req) => {
+      const file = path.join(app.getPath('userData'), 'covers', path.basename(new URL(req.url).pathname));
+      try {
+        const res = await net.fetch(require('url').pathToFileURL(file).href);
+        return new Response(res.body, { status: res.status, headers: { 'Content-Type': 'image/jpeg', 'Access-Control-Allow-Origin': '*' } });
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    });
     createWindow();
     createTray();
     // Independent of mainWindow's own visibility (even a started-minimized-at-login
@@ -879,6 +891,7 @@ app.on('before-quit', () => {
 // Global shortcuts are OS-level registrations that outlive the app if not
 // explicitly released — always unregister before the process actually exits.
 app.on('will-quit', () => {
+  restorePowerPlan();
   globalShortcut.unregisterAll();
 });
 
@@ -1138,7 +1151,8 @@ function getCoverDataUrl(itemId, userDataPath) {
   const coverPath = path.join(userDataPath, 'covers', `${itemId}.jpg`);
   // file:// URL instead of a base64 data URL: no synchronous read+encode of every cover
   // and no multi-MB IPC payload, so the grid shows images as the browser decodes them.
-  const dataUrl = fs.existsSync(coverPath) ? require('url').pathToFileURL(coverPath).href : null;
+  let dataUrl = null;
+  try { dataUrl = `pncover://c/${itemId}.jpg?v=${Math.round(fs.statSync(coverPath).mtimeMs)}`; } catch { /* no cover yet */ }
   coverDataUrlCache.set(itemId, dataUrl);
   return dataUrl;
 }
@@ -1411,21 +1425,40 @@ function addPlaytimeMinutes(id, minutes) {
 // 'exit' event to time the session. This is inherently approximate: a game whose .exe
 // is really a launcher that starts the real game and quits will under-report playtime,
 // the same limitation any tool without Steam's own instrumentation has.
-// Performance Mode in action: switch Windows to the High performance plan while a game
-// started from Playnest runs, and put the previous plan back when it exits. Returns the
-// restore function (a no-op if the plan was already High performance or can't be read).
+// Performance Mode in action: switch Windows to the High performance plan while games
+// started from Playnest run, and put the user's own plan (any GUID) back when the last
+// one exits, fails to start, or Playnest quits. Ref-counted so overlapping launches
+// don't restore the plan under a game that is still running.
+let boostCount = 0;
+let planBeforeBoost = null;
+const setPlan = (guid) => require('child_process').execFileSync('powercfg', ['/setactive', guid], { windowsHide: true });
+
 function boostPowerPlan() {
   try {
-    const out = execSync('powercfg /getactivescheme', { encoding: 'utf8', windowsHide: true });
-    if (out.toLowerCase().includes(POWER_PLANS.performance)) return () => {};
-    const previous = Object.values(POWER_PLANS).find((guid) => out.toLowerCase().includes(guid));
-    execSync(`powercfg /setactive ${POWER_PLANS.performance}`, { windowsHide: true });
-    return () => {
-      try { execSync(`powercfg /setactive ${previous || POWER_PLANS.balanced}`, { windowsHide: true }); } catch { /* keep going */ }
-    };
+    if (boostCount === 0) {
+      const out = require('child_process').execFileSync('powercfg', ['/getactivescheme'], { encoding: 'utf8', windowsHide: true });
+      const current = (out.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0];
+      if (current && current.toLowerCase() !== POWER_PLANS.performance) {
+        setPlan(POWER_PLANS.performance);
+        planBeforeBoost = current;
+      }
+    }
+    boostCount++;
   } catch {
     return () => {};
   }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (--boostCount === 0) restorePowerPlan();
+  };
+}
+
+function restorePowerPlan() {
+  if (!planBeforeBoost) return;
+  try { setPlan(planBeforeBoost); } catch { /* plan deleted meanwhile: leave as is */ }
+  planBeforeBoost = null;
 }
 
 function performLaunch(id) {
@@ -1451,7 +1484,7 @@ function performLaunch(id) {
         restorePlan();
         addPlaytimeMinutes(id, Math.round((Date.now() - startedAt) / 60000));
       });
-      child.on('error', () => shell.openPath(item.executable));
+      child.on('error', () => { restorePlan(); shell.openPath(item.executable); });
       child.unref();
     } catch {
       shell.openPath(item.executable);

@@ -51,6 +51,8 @@ function harness() {
     globalShortcut: { register: () => true, unregister: noop, unregisterAll: noop },
     Notification: Object.assign(function () { throw new Error('no toast'); }, { isSupported: () => false }),
     powerMonitor: new EventEmitter(),
+    protocol: { registerSchemesAsPrivileged: noop, handle: noop },
+    net: { fetch: noop },
   };
   Object.defineProperty(electron.BrowserWindow, 'getAllWindows', { value: () => [] });
   const origLoad = Module._load;

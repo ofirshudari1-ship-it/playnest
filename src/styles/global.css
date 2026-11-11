@@ -832,9 +832,9 @@ button:focus-visible {
   position: absolute;
   top: 8px;
   inset-inline-end: 8px;
-  background: var(--accent-gradient);
+  background: var(--accent);
   color: #fff;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 4px 7px;
@@ -2124,7 +2124,7 @@ input:checked + .slider:before {
 
 /* --- Wizard steps + live line --- */
 .wizard-steps { display: flex; gap: 6px; justify-content: center; margin: 4px 0 12px; }
-.wizard-step-dot { width: 28px; height: 4px; border-radius: 2px; background: var(--border, rgba(127,127,127,.3)); transition: background .3s; }
+.wizard-step-dot { width: 28px; height: 4px; border-radius: 2px; background: var(--text-faint, rgba(127,127,127,.6)); transition: background .3s; }
 .wizard-step-dot.on { background: var(--accent, #7053e5); }
 .wizard-live { font-size: 13px; opacity: .8; min-height: 18px; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

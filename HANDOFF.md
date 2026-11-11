@@ -15,7 +15,11 @@
 - [ ] לבנות `npm run dist` ולהעלות Release.
 - [ ] מקורות כיסוי חינמיים נוספים לא-Steam.
 
+- [ ] ביקורת עיצוב (3.22.4): dialogs בלי focus trap, `left/right` במקום logical props, מתג כפול ב-CSS, empty states בלי פעולה, skeleton רק לכריכות, ניווט grid עם roving tabindex, זהות ויזואלית (פונט עברי + הפחתת גרדיאנטים).
+- [ ] חיפוש בהגדרות לא מסתיר כותרות סקשן ריקות; `pickMainExe` עושה statSync סינכרוני.
+
 ## חסמים וחוב טכני
+- git push נכשל 403 — צריך `gh auth login` ואז `git push origin master` (גרסאות 3.22.0–3.22.4 מקומיות).
 - claude-mem לא שומר זיכרון (נדרש `/login`).
 - באנר ה-API key עדיין מוצג; כדאי להסתיר אותו כשיש כיסוי מ-Steam.
 

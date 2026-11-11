@@ -84,6 +84,7 @@ export default function GameCard({ item, onOpen, selectMode, isSelected }: Props
             src={item.coverArt}
             alt={item.name}
             loading="lazy"
+            crossOrigin="anonymous"
             style={coverLoaded ? undefined : { display: 'none' }}
             onLoad={(e) => { setCoverLoaded(true); sampleColor(e.currentTarget); }}
             onError={() => setCoverLoaded(true)}
@@ -94,7 +95,7 @@ export default function GameCard({ item, onOpen, selectMode, isSelected }: Props
       )}
       {!selectMode && (
         <div className="hover-play">
-          <button className="hover-play-btn" title={`Launch ${item.name}`} onClick={quickLaunch}>▶</button>
+          <button className="hover-play-btn" title={t("card.launch", { name: item.name })} aria-label={t("card.launch", { name: item.name })} onClick={quickLaunch}>▶</button>
         </div>
       )}
       <div className="info">

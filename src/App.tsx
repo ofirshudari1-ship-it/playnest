@@ -210,12 +210,12 @@ export default function App() {
       const modKey = isMac ? e.metaKey : e.ctrlKey;
 
       // Ctrl/Cmd + K: Command palette
-      if (modKey && e.key === 'k') {
+      if (modKey && e.code === 'KeyK') {
         e.preventDefault();
         setShowPalette((v) => !v);
       }
       // Ctrl/Cmd + F: Focus search
-      else if (modKey && e.key === 'f') {
+      else if (modKey && e.code === 'KeyF') {
         e.preventDefault();
         searchInputRef.current?.focus();
       }
@@ -570,6 +570,7 @@ export default function App() {
                 library={library}
                 settings={settings}
                 onOpenSettings={() => {
+                  window.location.hash = 'library'; // SettingsPanel opens on that tab
                   setView('settings');
                   requestAnimationFrame(() => {
                     document.getElementById('settings-api-key-field')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
