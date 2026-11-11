@@ -78,3 +78,18 @@ test('guessGenre recognizes a well-known title', () => {
 test('guessGenre returns null for an unrecognized name rather than guessing wrong', () => {
   assert.equal(guessGenre('Some Totally Unknown Program XYZ'), null);
 });
+
+test('isLaunchableExe rejects installer words anywhere in the name', () => {
+  for (const name of ['Game_Setup.exe', 'GameInstaller.exe', 'setup-game.exe', 'Game Setup 1.2.exe', 'Game-Installer.exe', 'SetupME.exe', 'InstallHelper.exe', 'HssInstaller64.exe', 'PowerToysUserSetup-0.1.exe']) {
+    assert.equal(isLaunchableExe(name), false, `expected ${name} to be rejected`);
+  }
+  for (const name of ['Starfield.exe', 'RevoUninPro.exe', 'Unity.exe']) {
+    assert.equal(isLaunchableExe(name), true, `expected ${name} to be accepted`);
+  }
+});
+
+test('isLaunchableExe rejects executables inside installer caches', () => {
+  assert.equal(isLaunchableExe('C:/Windows/Installer/{ABC}/app.exe'), false);
+  assert.equal(isLaunchableExe('C:/ProgramData/Package Cache/{ABC}/app.exe'), false);
+  assert.equal(isLaunchableExe('C:/Games/Foo/foo.exe'), true);
+});

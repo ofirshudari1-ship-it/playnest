@@ -83,7 +83,8 @@
   ],
   "gameInstallMarkers": [
     "_CommonRedist", "steam_settings", "goldberg_ssq.json", "steam_api64.dll", "steam_api.dll",
-    "steam_emu.ini"
+    "steam_emu.ini", "steam_appid.txt", "installscript.vdf", "_Redist", "Engine", "EasyAntiCheat",
+    "BattlEye", "UnityPlayer.dll", "UnityCrashHandler64.exe", "start_protected_game.exe"
   ],
   "systemPublisherHints": ["microsoft corporation", "intel corporation", "nvidia corporation", "advanced micro devices", "realtek", "dell", "hewlett-packard", "lenovo"],
   "systemNameHints": ["redistributable", "runtime", "sdk", "driver", "update for", "security update", "visual c++", "directx", ".net framework", "hotfix", "webview2", "language pack"],

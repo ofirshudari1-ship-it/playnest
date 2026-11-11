@@ -116,10 +116,23 @@ function dedupeByName(items) {
 // the keyword-plus-digits/underscore pattern installers actually use.
 const NON_LAUNCHABLE_EXE_RE = /^(unins\d*|uninstall|setup|install(er)?|vc_?redist|dxsetup|dotnetfx\d*|directx_?setup|crashpad_handler|crashhandler\d*|createdump|update(r)?|patch(er)?|redist|prereq|bootstrapper)(?![a-z])/i;
 
+// Installer words anywhere in the name ("Game_Setup", "GameInstaller", "setup-game") -
+// the prefix regex above only catches names that START with the keyword.
+const INSTALLER_WORD_RE = /(^|[^a-z])(setup|install(er)?|uninst\w*|redist\w*)([^a-z]|$)|(setup|installer)$/i;
+// Word-start ("SetupME", "InstallHelper") and CamelCase ("PowerToysUserSetup", "HssInstaller64").
+const INSTALLER_PREFIX_RE = /^(setup|install|uninst|redist)/i;
+const INSTALLER_CAMEL_RE = /[a-z](Setup|Install|Uninstall|Redist)/;
+// Never a launch target: Windows Installer cache, setup package caches.
+const INSTALLER_PATH_RE = /[\\/](windows[\\/]installer|package cache|installer2)[\\/]|intel package cache/i;
+
 function isLaunchableExe(exePath) {
   const base = path.basename(exePath, path.extname(exePath));
-  return !NON_LAUNCHABLE_EXE_RE.test(base);
+  return !NON_LAUNCHABLE_EXE_RE.test(base) && !INSTALLER_WORD_RE.test(base)
+    && !INSTALLER_PREFIX_RE.test(base) && !INSTALLER_CAMEL_RE.test(base) && !INSTALLER_PATH_RE.test(exePath);
 }
+
+// Steam ships its own runtimes as "games"; they are redistributables, not games.
+const STEAM_NON_GAME_RE = /steamworks common redistributables|steam linux runtime|^proton|steamworks shared/i;
 
 // The final gate before anything reaches the library: never show an entry the user
 // can't actually act on. If neither a real launch path nor a real install folder
@@ -274,7 +287,9 @@ async function scanSteam(onProgress) {
       try {
         const raw = fs.readFileSync(path.join(lib, manifestFile), 'utf8');
         const parsed = parseVdf(raw).AppState;
-        if (!parsed || !parsed.name) continue;
+        if (!parsed || !parsed.name || STEAM_NON_GAME_RE.test(parsed.name)) continue;
+        // StateFlags bit 4 = fully installed; skip downloads in progress / leftovers.
+        if (parsed.StateFlags && !(parseInt(parsed.StateFlags, 10) & 4)) continue;
         const installDir = path.join(lib, 'common', parsed.installdir || parsed.name);
         games.push({
           id: makeId('steam', parsed.appid),
@@ -383,7 +398,7 @@ async function scanRegistryPrograms(knownInstallPaths, onProgress) {
     const looksLikeGame = !systemComponent && (genre || isLikelyGame(p.displayName, p.publisher, p.installLocation));
 
     let executable = p.displayIcon ? p.displayIcon.split(',')[0].replace(/"/g, '') : null;
-    const executableIsBad = !executable || !fs.existsSync(executable) || !isLaunchableExe(executable);
+    const executableIsBad = !executable || !/\.exe$/i.test(executable) || !fs.existsSync(executable) || !isLaunchableExe(executable);
     if (executableIsBad) {
       executable = findRealExecutable(p.installLocation, p.displayName);
     }
@@ -408,7 +423,9 @@ async function scanRegistryPrograms(knownInstallPaths, onProgress) {
 
 async function scanDriveFolders(drives, knownInstallPaths, knownPublishers, onProgress) {
   const found = [];
-  const targetFolders = ['Program Files', 'Program Files (x86)', 'Games', 'GOG Games'];
+  // '' = the drive root itself (only game-looking folders are kept there).
+  const targetFolders = ['Program Files', 'Program Files (x86)', 'Games', 'GOG Games', 'XboxGames', 'Epic Games', 'Ubisoft', 'EA Games', 'Origin Games', 'Riot Games', 'Battle.net', ''];
+  const rootSkip = /^(windows|users|programdata|program files.*|\$.*|system volume information|recovery|perflogs|msocache|boot|intel|amd|nvidia|drivers|temp|tmp|backup.*|documents and settings|onedrive.*|appdata)$/i;
   const containerFolderNames = new Set(gamesDb.knownContainerFolders || []);
 
   for (const drive of drives) {
@@ -421,7 +438,26 @@ async function scanDriveFolders(drives, knownInstallPaths, knownPublishers, onPr
       } catch {
         continue;
       }
+      // One extra level for game-library folders ("Games\Publisher\Game"): a subfolder
+      // with no exe of its own is treated as a container and its children are candidates.
+      const isGameLib = /games|xboxgames|^(ubisoft|ea games|origin games|riot games|battle\.net)$/i.test(folder);
+      const candidates = [];
       for (const dir of subdirs) {
+        if (folder === '' && (rootSkip.test(dir.name) || dir.name.startsWith('.'))) continue;
+        candidates.push({ fullPath: path.join(base, dir.name), name: dir.name });
+        if (isGameLib) {
+          try {
+            const inner = fg.sync(['*.exe'], { cwd: path.join(base, dir.name), suppressErrors: true });
+            if (inner.filter(isLaunchableExe).length === 0) {
+              for (const sub of fs.readdirSync(path.join(base, dir.name), { withFileTypes: true })) {
+                if (sub.isDirectory()) candidates.push({ fullPath: path.join(base, dir.name, sub.name), name: sub.name });
+              }
+            }
+          } catch { /* unreadable folder: skip */ }
+        }
+      }
+      for (const { fullPath, name: dirName } of candidates) {
+        const dir = { name: dirName };
         // Each iteration does a fast-glob .sync() walk (up to 3 levels deep) plus,
         // for anything that survives the filters, a budgeted dirSizeApprox() walk —
         // the two heaviest synchronous operations in the whole scan. Yielding once
@@ -429,7 +465,6 @@ async function scanDriveFolders(drives, knownInstallPaths, knownPublishers, onPr
         // what actually keeps "Checking <path>" progress updates flowing live
         // instead of silently batching until deep scan finishes.
         await yieldToEventLoop();
-        const fullPath = path.join(base, dir.name);
         if (isUnderKnownPath(fullPath, knownInstallPaths)) continue;
         if (isAncestorOfKnownPath(fullPath, knownInstallPaths)) continue;
         if (containerFolderNames.has(dir.name.toLowerCase())) continue;
@@ -452,7 +487,8 @@ async function scanDriveFolders(drives, knownInstallPaths, knownPublishers, onPr
         const chosenExe = byNameMatch || launchable.sort((a, b) => a.split(/[\\/]/).length - b.split(/[\\/]/).length)[0];
 
         const folderGenre = guessGenre(dir.name);
-        const folderLooksLikeGame = folder.toLowerCase().includes('game') || folderGenre || isLikelyGame(dir.name, null, fullPath);
+        const folderLooksLikeGame = isGameLib || folderGenre || isLikelyGame(dir.name, null, fullPath);
+        if (folder === '' && !folderLooksLikeGame) continue; // drive root: games only, no random app folders
         found.push({
           id: makeId('folder', fullPath),
           name: dir.name,
