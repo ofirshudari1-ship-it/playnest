@@ -1472,6 +1472,15 @@ function restorePowerPlan() {
   planBeforeBoost = null;
 }
 
+function runElevated(exe, onDone) {
+  require('child_process').execFile(
+    'powershell',
+    ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Start-Process -FilePath $env:PN_EXE -WorkingDirectory $env:PN_DIR -Verb RunAs -Wait'],
+    { windowsHide: true, env: { ...process.env, PN_EXE: exe, PN_DIR: path.dirname(exe) } },
+    () => onDone() // also fires when the user declines the UAC prompt
+  );
+}
+
 function findStartScript(installPath) {
   if (!installPath) return null;
   try {
@@ -1497,7 +1506,7 @@ function performLaunch(id) {
   // shortcut: no playtime tracking for script launches, upgrade by watching the install dir's processes.
   const script = findStartScript(item.installPath);
   if (script) {
-    shell.openPath(script);
+    require('child_process').execFile('cmd', ['/c', script], { cwd: path.dirname(script), windowsHide: true }, () => {});
     touchLastPlayed(id);
     return { ok: true };
   }
@@ -1518,7 +1527,13 @@ function performLaunch(id) {
         restorePlan();
         addPlaytimeMinutes(id, Math.round((Date.now() - startedAt) / 60000));
       });
-      child.on('error', () => { restorePlan(); shell.openPath(item.executable); });
+      // Games that need administrator rights make spawn fail (EACCES / error 740): re-run
+      // them through PowerShell's RunAs verb, which shows the UAC prompt. -Wait keeps the
+      // power-plan boost and the playtime timer working for elevated games too.
+      child.on('error', () => runElevated(item.executable, () => {
+        restorePlan();
+        addPlaytimeMinutes(id, Math.round((Date.now() - startedAt) / 60000));
+      }));
       child.unref();
     } catch {
       shell.openPath(item.executable);
