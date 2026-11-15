@@ -1472,10 +1472,10 @@ function restorePowerPlan() {
   planBeforeBoost = null;
 }
 
-function runElevated(exe, onDone) {
+function runElevated(exe, onDone, hidden = false) {
   require('child_process').execFile(
     'powershell',
-    ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Start-Process -FilePath $env:PN_EXE -WorkingDirectory $env:PN_DIR -Verb RunAs -Wait'],
+    ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Start-Process -FilePath $env:PN_EXE -WorkingDirectory $env:PN_DIR -Verb RunAs -Wait' + (hidden ? ' -WindowStyle Hidden' : '')],
     { windowsHide: true, env: { ...process.env, PN_EXE: exe, PN_DIR: path.dirname(exe) } },
     () => onDone() // also fires when the user declines the UAC prompt
   );
@@ -1503,10 +1503,15 @@ function performLaunch(id) {
 
   // Some games ship their own start script (admin elevation, env vars) and don't run
   // from the bare exe - e.g. "!start_sp26.bat". Prefer it; ShellExecute handles UAC.
-  // shortcut: no playtime tracking for script launches, upgrade by watching the install dir's processes.
   const script = findStartScript(item.installPath);
   if (script) {
-    require('child_process').execFile('cmd', ['/c', script], { cwd: path.dirname(script), windowsHide: true }, () => {});
+    // Elevated and hidden: no console window; -Wait lets us time the session and restore the power plan.
+    const startedAt = Date.now();
+    const restorePlan = boostPowerPlan();
+    runElevated(script, () => {
+      restorePlan();
+      addPlaytimeMinutes(id, Math.round((Date.now() - startedAt) / 60000));
+    }, true);
     touchLastPlayed(id);
     return { ok: true };
   }
