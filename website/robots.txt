@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://playnest-site.ofirshudari1.workers.dev/sitemap.xml
