@@ -24,3 +24,20 @@
 - באנר ה-API key עדיין מוצג; כדאי להסתיר אותו כשיש כיסוי מ-Steam.
 
 Review HANDOFF.md to resume
+
+## אתר שיווק (4.12.2026)
+- קוד: `website/index.html` (סטטי, בלי build). אתר גלילה: שדה אריחים אחד שמסתדר לפי progress, pan אופקי, stack, wipe.
+- חי: https://playnest-site.ofirshudari1.workers.dev (פריסה: `npx wrangler deploy --assets website --name playnest-site --compatibility-date 2026-12-01` מתוך `מוצרים/PC-Software/Playnest`).
+- פתוח: כפתור ההורדה מצביע ל-releases/latest ועדיין אין Release (`npm run dist` + העלאה). דומיין מותאם. גרסת EN. סרטון תדמית.
+
+---
+
+## עדכון 2026-12-04 (סבב release-checklist + system-upgrade + secrets)
+
+**מצב:** 3.22.10 מסונכרן (version.json, package.json, שם המתקין, CHANGELOG, release v3.22.10 קיים).
+**בדיקות:** `npm test` = 102/102 עברו.
+**שינויים:** ערכי fallback סטטיים בדפי הנחיתה (`site/landing-page.html`, `landing-page.he.html`) היו v3.21.1, עודכנו ל-v3.22.10 (JS מעדכן דינמית, זה רק גיבוי כשאין רשת).
+**פתוח:** 1) אין `RELEASE-CHECKLIST.md`/`DELETIONS.md`. 2) `SPEC.md` מפנה לגרסאות ישנות (היסטורי). 3) תיקיות `.wrangler`, `.impeccable` בשורש: מועמדי ניקוי (לא נמחקו).
+**סודות:** סריקת מקורות (AWS/Google/Anthropic/OpenAI/GitHub/Slack/מפתחות פרטיים/ערכי key=secret) ללא ממצאים אמיתיים; אין `.env`/pfx/pem במעקב git; סריקת בתים של קובץ ההתקנה נקייה (חלשה: הקובץ דחוס).
+
+Review HANDOFF.md to resume

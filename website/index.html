@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Playnest | Your game library, as it really is</title>
+<meta name="description" content="Playnest scans your PC, filters out installers and duplicates, and shows all your games in one place. Real tools, runs locally, no account.">
+<meta name="theme-color" content="#0b0d12">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Playnest | Your game library, as it really is">
+<meta property="og:description" content="Scan, filter, order. One library for one PC.">
+<meta property="og:image" content="assets/hero.webp">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Rubik:wght@400;500;700;800;900&display=swap">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Playnest","applicationCategory":"GameApplication","operatingSystem":"Windows 10, Windows 11","description":"A unified PC game library: scans Steam, Epic, the Windows registry and manual folders, filtering out duplicates and installers.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<style>
+:root{
+  --bg:#0b0d12; --panel:#131824; --panel-2:#1a2133; --line:#2a3348;
+  --ink:#f3f5fa; --soft:#a3aec2; --violet:#7c5cff; --teal:#22d3c5; --warn:#ff7a66;
+  --font-d:"Rubik","Heebo",system-ui,sans-serif; --font-t:"Heebo","Rubik",system-ui,sans-serif;
+  --ease:cubic-bezier(.22,.8,.24,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);color:var(--ink);font-family:var(--font-t);-webkit-text-size-adjust:100%}
+body{line-height:1.55;overflow-x:clip;text-wrap:pretty}
+a{color:inherit}
+h1,h2,h3{font-family:var(--font-d);font-weight:800;line-height:1.05;text-wrap:balance}
+h1,h2,h3{overflow-wrap:break-word;hyphens:auto}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px;border-radius:6px}
+
+/* top bar */
+.bar{position:fixed;inset:0 0 auto 0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:14px clamp(16px,4vw,48px);transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
+.bar.on{background:rgba(11,13,18,.86);backdrop-filter:blur(12px);border-color:var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-d);font-weight:800;font-size:22px;text-decoration:none}
+.brand img{width:34px;height:34px;border-radius:9px}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 26px;border-radius:12px;font:700 16px var(--font-t);text-decoration:none;cursor:pointer;border:0;transition:transform .25s var(--ease),background .2s}
+.btn.pri{background:var(--teal);color:#03110f}
+[dir=ltr] .btn span[aria-hidden]{display:inline-block;transform:scaleX(-1)}
+.langs{display:flex;gap:4px;margin-inline-start:auto;margin-inline-end:14px;direction:ltr}
+.langs button{min-width:38px;height:36px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:700 13px var(--font-t);cursor:pointer;transition:.2s}
+.langs button:hover{color:var(--ink);border-color:var(--soft)}
+.langs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (max-width:520px){.langs{margin-inline-end:8px}.langs button{min-width:32px;height:32px;font-size:12px}.bar .btn.sm{padding:0 12px;font-size:12px}}
+.btn.pri:hover{transform:translateY(-3px);background:#4fe6da}
+.btn.ghost{border:1.5px solid var(--line);color:var(--ink);background:transparent}
+.btn.ghost:hover{border-color:var(--teal);color:var(--teal)}
+.btn.sm{min-height:40px;padding:0 18px;font-size:14px}
+
+/* act rail */
+.rail{position:fixed;left:18px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:14px;direction:ltr}
+.rail a{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--soft);font-size:12px;font-weight:500;letter-spacing:.02em}
+.rail i{width:8px;height:8px;border-radius:50%;background:var(--line);transition:transform .3s var(--ease),background .3s}
+.rail span{opacity:0;transform:translateX(-6px);transition:opacity .3s,transform .3s}
+.rail a.on i{background:var(--teal);transform:scale(1.5)}
+.rail a.on span,.rail a:hover span,.rail a:focus-visible span{opacity:1;transform:none;color:var(--ink)}
+
+/* ===== ARC: field + copy driven by one progress ===== */
+.arc{position:relative;height:780vh}
+.field{position:sticky;top:0;height:100vh;overflow:hidden;z-index:0}
+.copy{position:sticky;top:0;height:100vh;margin-top:-100vh;z-index:2;pointer-events:none}
+.copy *{pointer-events:auto}
+.tile{position:absolute;left:0;top:0;width:84px;height:112px;border-radius:12px;will-change:transform,opacity;overflow:hidden;background:hsl(var(--h) 55% 34%);border:1px solid rgba(255,255,255,.08)}
+.tile .art{position:absolute;inset:0}
+.tile .art::before{content:"";position:absolute;inset:18% 18% 34%;background:hsl(var(--h) 70% 72%);opacity:.9}
+.tile[data-s="0"] .art::before{border-radius:50%}
+.tile[data-s="1"] .art::before{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.tile[data-s="2"] .art::before{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.tile[data-s="3"] .art::before{inset:18% 40% 34% 18%;border-radius:4px;box-shadow:22px 12px 0 hsl(var(--h) 70% 30%)}
+.tile.cv{background-size:cover;background-position:center}.tile.cv .art{display:none}.tile.cv .nm{display:none}
+.tile .nm{position:absolute;inset:auto 7px 7px;font:700 11px/1.15 var(--font-t);color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35)}
+.tile .tag{position:absolute;inset:6px auto auto 6px;padding:4px 9px;border-radius:7px;background:var(--warn);color:#240600;font:700 10px var(--font-t);opacity:0}
+.tile.junk{background:#1a1f2b;border:1.5px dashed #56607a}
+.tile.junk .art{display:none}
+.tile.junk .nm{inset:50% 6px auto;transform:translateY(-50%);font:500 12px/1.2 ui-monospace,Consolas,monospace;color:#c1c9db;text-align:center;direction:ltr;text-shadow:none}
+.tile.junk .tag{inset:auto 6px 6px;text-align:center}
+.beam{position:absolute;top:0;bottom:0;width:2px;background:var(--teal);opacity:0;left:0;will-change:transform}
+.beam::after{content:"";position:absolute;inset:0 0 0 2px;width:140px;background:linear-gradient(90deg,rgba(34,211,197,.14),transparent)}
+.shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 40%,transparent 40%,rgba(11,13,18,.7))}
+
+.line{position:absolute;will-change:opacity,transform}
+.plate{background:rgba(11,13,18,.78);backdrop-filter:blur(6px);padding:18px 24px;border-radius:16px;border:1px solid var(--line)}
+.h1{inset-inline-start:clamp(20px,6vw,96px);top:50%;max-width:min(680px,88vw);translate:0 -50%}
+.h1 h1{font-size:clamp(44px,7.4vw,112px);letter-spacing:-.02em;font-weight:900;line-height:1.12}
+.h1 h1 em{font-style:normal;color:var(--teal)}
+.h1 p{font-size:clamp(17px,1.6vw,22px);color:var(--soft);margin:24px 0 30px;max-width:32ch}
+.h1 .row{display:flex;flex-wrap:wrap;gap:12px}
+.h1{background:rgba(11,13,18,.78);backdrop-filter:blur(8px);padding:clamp(22px,3vw,40px);border-radius:28px;border:1px solid var(--line)}
+.say{font-family:var(--font-d);font-weight:800;font-size:clamp(28px,4.6vw,64px);letter-spacing:-.01em}
+.grp{position:absolute;inset-inline-start:clamp(20px,6vw,96px);bottom:clamp(30px,6vh,80px);display:grid;gap:10px;justify-items:start;max-width:min(620px,86vw)}
+.grp .line{position:static}
+.grp .say{font-size:clamp(24px,3.6vw,50px)}
+.s-a{inset-inline:0;margin-inline:auto;width:max-content;max-width:88vw;bottom:clamp(40px,10vh,120px);text-align:center}
+.s-b{inset-inline-end:clamp(20px,6vw,96px);bottom:clamp(40px,10vh,120px);max-width:min(560px,86vw)}
+.peak{inset-inline-start:clamp(20px,6vw,96px);bottom:clamp(28px,6vh,72px);max-width:min(760px,90vw)}
+.peak .say{font-size:clamp(40px,7vw,104px);font-weight:900}
+.peak p{color:var(--soft);font-size:clamp(16px,1.5vw,20px);margin-top:14px}
+.mk{display:inline-block;padding:0 .18em;border-radius:.2em;background:var(--warn);color:#240600}
+
+/* ===== sections ===== */
+section{position:relative}
+.wrap{padding:clamp(80px,12vh,150px) clamp(20px,6vw,96px)}
+.kick{display:inline-block;font:700 13px var(--font-t);letter-spacing:.08em;color:var(--teal);margin-bottom:18px}
+.big{font-size:clamp(36px,6vw,88px);letter-spacing:-.015em}
+
+/* PAN: sources */
+.pan{height:420vh}
+.pan .pin{position:sticky;top:0;height:100vh;overflow:hidden;display:flex;align-items:center}
+.track{display:flex;gap:clamp(16px,2.5vw,32px);padding:0 clamp(20px,6vw,96px);direction:ltr;will-change:transform}
+.panel{flex:0 0 auto;width:min(66vw,760px);height:min(68vh,560px);border-radius:28px;background:var(--panel);border:1px solid var(--line);padding:clamp(24px,3vw,44px);display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.panel.intro{background:transparent;border:0;width:min(60vw,640px);padding-inline:0;justify-content:center}
+.panel h3{font-size:clamp(32px,4.4vw,64px)}
+.panel p{color:var(--soft);font-size:clamp(16px,1.5vw,21px);max-width:34ch;margin-top:14px}
+.panel .ico{width:84px;height:84px;border-radius:22px;background:var(--panel-2);display:grid;place-items:center;border:1px solid var(--line)}
+.panel .ico svg{width:44px;height:44px;stroke:var(--teal);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.panel .ghostword{position:absolute;inset-inline-end:-.06em;bottom:-.22em;font:900 clamp(120px,19vw,260px)/1 var(--font-d);color:rgba(255,255,255,.035);pointer-events:none;direction:ltr;white-space:nowrap}
+.panel.sieve{background:#4a2fd1;border-color:#4a2fd1}
+.panel.sieve p{color:#fff}
+.panel.sieve .ghostword{color:rgba(0,0,0,.12)}
+.panel.sieve .ico{background:rgba(255,255,255,.18);border-color:transparent}
+.panel.sieve .ico svg{stroke:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.chips b{font:700 14px var(--font-t);padding:8px 16px;border-radius:99px;background:rgba(0,0,0,.28);color:#fff}
+
+/* STACK: tools */
+.tools .wrap{padding-bottom:20px}
+.stack{position:relative;padding:0 clamp(20px,6vw,96px) 22vh}
+.card{position:sticky;top:calc(14vh + var(--i)*18px);height:min(64vh,520px);margin-bottom:12vh;border-radius:28px;background:var(--panel);border:1px solid var(--line);display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(16px,3vw,48px);padding:clamp(22px,3vw,48px);transform-origin:50% 0;will-change:transform;overflow:hidden}
+.card:nth-child(even){background:var(--panel-2)}
+.card h3{font-size:clamp(24px,4vw,56px)}
+.card p{color:var(--soft);font-size:clamp(16px,1.4vw,20px);margin-top:14px;max-width:38ch}
+.card .tg{margin-top:18px;display:inline-block;font:700 12px var(--font-t);letter-spacing:.06em;color:var(--teal)}
+.demo{border-radius:20px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;padding:20px;direction:ltr;min-height:0}
+/* demos */
+.search{width:100%;max-width:340px}
+.search .in{height:46px;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;padding:0 14px;font:500 15px ui-monospace,Consolas,monospace;color:var(--ink)}
+.search .in::after{content:"";width:2px;height:18px;background:var(--teal);margin-inline-start:2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.search ul{list-style:none;margin-top:10px;display:grid;gap:8px}
+.search li{height:40px;border-radius:10px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 12px;font-size:14px;color:var(--soft);opacity:0;transform:translateY(8px);transition:.5s var(--ease)}
+.search li i{width:22px;height:22px;border-radius:6px;background:hsl(var(--h) 55% 46%)}
+.in-view .search li{opacity:1;transform:none}
+.in-view .search li:nth-child(2){transition-delay:.12s}.in-view .search li:nth-child(3){transition-delay:.24s}
+.tgl{width:min(260px,100%);display:grid;gap:18px;justify-items:center}
+.sw{width:128px;height:68px;border-radius:99px;background:#2a3348;position:relative;transition:background .5s}
+.sw::after{content:"";position:absolute;top:7px;left:7px;width:54px;height:54px;border-radius:50%;background:#fff;transition:transform .5s var(--ease)}
+.in-view .sw{background:var(--teal)}.in-view .sw::after{transform:translateX(60px)}
+.tgl small{color:var(--soft);font:500 14px var(--font-t);text-align:center;direction:ltr}
+.days{display:flex;gap:10px}
+.days i{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);transition:.4s var(--ease)}
+.in-view .days i{background:var(--teal);border-color:var(--teal)}
+.in-view .days i:nth-child(1){transition-delay:.1s}.in-view .days i:nth-child(2){transition-delay:.2s}.in-view .days i:nth-child(3){transition-delay:.3s}.in-view .days i:nth-child(4){transition-delay:.4s}.in-view .days i:nth-child(5){transition-delay:.5s}
+.in-view .days i:nth-child(6){background:transparent;border-color:var(--line)}.in-view .days i:nth-child(7){background:transparent;border-color:var(--line)}
+.bars{display:flex;gap:14px;align-items:flex-end;height:150px;width:min(300px,100%);justify-content:center}
+.bars i{flex:1;max-width:46px;border-radius:8px 8px 0 0;background:var(--violet);height:12%;transition:height .9s var(--ease)}
+.bars i:nth-child(2n){background:var(--teal)}
+.in-view .bars i{height:var(--v)}
+.bars i:nth-child(2){transition-delay:.1s}.bars i:nth-child(3){transition-delay:.2s}.bars i:nth-child(4){transition-delay:.3s}.bars i:nth-child(5){transition-delay:.4s}
+.mon{display:grid;gap:14px;width:min(300px,100%)}
+.mon div{display:grid;grid-template-columns:48px 1fr;align-items:center;gap:12px;font:700 13px var(--font-t);color:var(--soft)}
+.mon span{height:12px;border-radius:99px;background:var(--panel);position:relative;overflow:hidden}
+.mon span::after{content:"";position:absolute;inset:0;background:var(--teal);transform-origin:left;transform:scaleX(.1);transition:transform 1.2s var(--ease)}
+.in-view .mon span::after{transform:scaleX(var(--v))}
+.mon div:nth-child(2) span::after{background:var(--violet)}.mon div:nth-child(3) span::after{background:#f4c95d}
+.keys{display:flex;gap:10px;align-items:center;font:700 22px var(--font-d);direction:ltr}
+.keys kbd{padding:12px 18px;border-radius:12px;background:var(--panel);border:1px solid var(--line);border-bottom-width:4px;font:inherit;color:var(--ink);transition:transform .4s var(--ease)}
+.in-view .keys kbd{animation:press 2.4s var(--ease) infinite}
+.in-view .keys kbd:nth-of-type(2){animation-delay:.12s}.in-view .keys kbd:nth-of-type(3){animation-delay:.24s}
+@keyframes press{0%,60%,100%{transform:none}70%,85%{transform:translateY(4px)}}
+
+/* WIPE: honesty */
+.wipe{height:340vh}
+.wipe .pin{position:sticky;top:0;height:100vh;overflow:hidden}
+.side{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;text-align:center;padding:0 clamp(20px,6vw,96px)}
+.side h2{font-size:clamp(36px,6vw,92px);max-width:16ch}
+.side ul{list-style:none;margin-top:30px;display:grid;gap:12px;max-width:640px;text-align:start}
+.side li{font-size:clamp(17px,1.8vw,24px);padding-inline-start:34px;position:relative}
+.before{background:#12060a}
+.before h2{color:#ffb4a8}
+.before li{color:#ffb4a8;text-decoration:line-through;text-decoration-thickness:2px;opacity:.85}
+.before li::before{content:"×";position:absolute;inset-inline-start:0;font:800 24px var(--font-d);text-decoration:none;display:inline-block}
+.after{background:var(--bg);clip-path:inset(0 0 0 100%);will-change:clip-path}
+.after li::before{content:"";position:absolute;inset-inline-start:2px;top:.5em;width:14px;height:14px;border-radius:50%;background:var(--teal)}
+.after li{color:var(--ink)}
+.seam{position:absolute;top:0;bottom:0;width:3px;background:var(--teal);left:100%;will-change:transform;z-index:3}
+
+/* CLOSE */
+.close{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,80px);align-items:center;min-height:100vh}
+.close h2{font-size:clamp(44px,7.4vw,112px);font-weight:900;letter-spacing:-.02em}
+.close p.sub{color:var(--soft);font-size:clamp(17px,1.6vw,22px);margin:22px 0 30px;max-width:34ch}
+.facts{display:grid;gap:10px;margin-top:34px;list-style:none;color:var(--soft);font-size:15px}
+.facts li{padding-inline-start:22px;position:relative}
+.facts li::before{content:"";position:absolute;inset-inline-start:0;top:.6em;width:8px;height:8px;border-radius:50%;background:var(--violet)}
+.tilt{perspective:1000px}
+.tilt img{display:block;width:min(100%,560px);margin-inline:auto;border-radius:32px;border:1px solid var(--line);transform:rotateX(var(--rx,0)) rotateY(var(--ry,0));transition:transform .2s ease-out;will-change:transform}
+footer{padding:36px clamp(20px,6vw,96px) 60px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--soft)}footer a:hover{color:var(--teal)}
+
+/* mobile */
+@media (max-width:860px){
+  .rail{display:none}
+  .card{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:min(72vh,560px)}
+  .demo{padding:12px}
+  .panel{width:82vw}.panel.intro{width:84vw}
+  .close{grid-template-columns:1fr}
+  .tilt{order:-1}
+  .s-b{inset-inline-start:clamp(20px,6vw,96px);inset-inline-end:auto}
+  .brand span{display:none}
+}
+/* reduced motion: everything static and readable */
+.rm .arc{height:auto}
+.rm .field{position:relative;height:78vh;margin:0}
+.rm .copy{position:static;margin:0;height:auto;padding:30px clamp(20px,6vw,96px) 60px}
+.rm .grp{position:static;margin-bottom:28px}
+.rm .line{position:static;opacity:1!important;visibility:visible!important;transform:none!important;translate:none;margin:0 0 28px;max-width:640px}
+
+.rm .pan,.rm .wipe{height:auto}
+.rm .pan .pin,.rm .wipe .pin{position:static;height:auto;overflow:visible}
+.rm .track{flex-direction:column;transform:none!important;padding-block:20px}
+.rm .panel{width:100%;height:auto;min-height:280px}
+.rm .card{position:relative;top:0;height:auto;margin-bottom:24px;transform:none!important}
+.rm .side{position:relative;padding-block:60px}
+.rm .after{clip-path:none!important}
+.rm .seam,.rm .rail{display:none}
+.rm .demo *{transition:none!important;animation:none!important}
+</style>
+</head>
+<body>
+
+<header class="bar" id="bar">
+  <a class="brand" href="#top" aria-label="Playnest"><img src="assets/icon.png" alt="" width="34" height="34"><span>Playnest</span></a>
+  <div class="langs" role="group" aria-label="Language"><button type="button" data-lang="en" aria-label="English" aria-pressed="true">EN</button><button type="button" data-lang="he" aria-label="עברית" aria-pressed="false">עב</button><button type="button" data-lang="ru" aria-label="Русский" aria-pressed="false">RU</button><button type="button" data-lang="es" aria-label="Español" aria-pressed="false">ES</button></div>
+  <a class="btn pri sm" href="https://github.com/ofirshudari1-ship-it/playnest/releases/latest" data-dl><span data-i18n="dl">Download for Windows</span></a>
+</header>
+
+<nav class="rail" aria-label="Chapters" data-i18n-aria="_nav">
+  <a href="#top" data-act="arc"><i></i><span data-i18n="k60">Order</span></a>
+  <a href="#sources" data-act="sources"><i></i><span data-i18n="k61">Sources</span></a>
+  <a href="#tools" data-act="tools"><i></i><span data-i18n="k63">Tools</span></a>
+  <a href="#honest" data-act="honest"><i></i><span data-i18n="k62">Honesty</span></a>
+  <a href="#get" data-act="get"><i></i><span data-i18n="k65">Download</span></a>
+</nav>
+
+<main id="top">
+
+<!-- ACT 1-3: one field, three beats -->
+<section class="arc" id="arc" aria-label="How Playnest organizes a library" data-i18n-aria="_arc">
+  <div class="field" id="field" aria-hidden="true">
+    <div class="beam" id="beam"></div>
+    <div class="shade"></div>
+  </div>
+  <div class="copy" id="copy">
+    <div class="line h1" data-show="-.05,0,.08,.17">
+      <h1 data-i18n="k0">Your library. As it <em>really is.</em></h1>
+      <p data-i18n="k1">Playnest scans your PC, filters out the junk, and gives back one tidy library.</p>
+      <div class="row">
+        <a class="btn pri" href="https://github.com/ofirshudari1-ship-it/playnest/releases/latest" data-dl><span data-i18n="dl">Download for Windows</span></a>
+        <a class="btn ghost" href="#sources" data-i18n="k2">How it works</a>
+      </div>
+    </div>
+
+    <div class="grp">
+      <div class="line plate" data-show=".19,.24,.5,.55"><p class="say" data-i18n="k3">Installers listed as games.</p></div>
+      <div class="line plate" data-show=".29,.34,.5,.55"><p class="say" data-i18n="k4">The same game, twice.</p></div>
+      <div class="line plate" data-show=".39,.44,.5,.55"><p class="say" data-i18n="k5">Shortcuts that lead nowhere.</p></div>
+    </div>
+
+    <div class="line s-a plate" data-show=".57,.61,.68,.71"><p class="say" data-i18n="k6">Playnest scans your PC.</p></div>
+    <div class="line s-b plate" data-show=".70,.74,.80,.83"><p class="say" data-i18n="k7">Filters out the junk.<br>Merges duplicates.</p></div>
+    <div class="line peak" data-show=".86,.91,1.1,1.2">
+      <p class="say" data-i18n="k8">Everything in one place.</p>
+      <p data-i18n="k9">One library, only things you can actually launch.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ACT 4: lateral pan = options -->
+<section class="pan" id="sources" aria-labelledby="src-h">
+  <div class="pin">
+    <div class="track" id="track">
+      <div class="panel intro">
+        <span class="kick" data-i18n="k10">Where it comes from</span>
+        <h2 class="big" id="src-h" data-i18n="k11">Four sources. One library.</h2>
+        <p data-i18n="k12">Playnest reads every place a game can hide and merges it all into a single view.</p>
+      </div>
+      <div class="panel">
+        <div class="ico"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><circle cx="29" cy="19" r="5"/><path d="M8 29l9 4m-3 3a4 4 0 100-8 4 4 0 000 8z"/></svg></div>
+        <div><h3>Steam</h3><p data-i18n="k13">Reads all your Steam libraries, on every drive.</p></div>
+        <span class="ghostword" aria-hidden="true">Steam</span>
+      </div>
+      <div class="panel">
+        <div class="ico"><svg viewBox="0 0 48 48"><path d="M10 8h28v24L24 42 10 32z"/><path d="M18 18h12M18 24h9"/></svg></div>
+        <div><h3>Epic Games</h3><p data-i18n="k14">Detects games installed through Epic, no setup needed.</p></div>
+        <span class="ghostword" aria-hidden="true">Epic</span>
+      </div>
+      <div class="panel">
+        <div class="ico"><svg viewBox="0 0 48 48"><rect x="7" y="7" width="15" height="15" rx="2"/><rect x="26" y="7" width="15" height="15" rx="2"/><rect x="7" y="26" width="15" height="15" rx="2"/><rect x="26" y="26" width="15" height="15" rx="2"/></svg></div>
+        <div><h3 data-i18n="k15">Windows registry</h3><p data-i18n="k16">Finds software and games you installed any way, even without a launcher.</p></div>
+        <span class="ghostword" aria-hidden="true">Registry</span>
+      </div>
+      <div class="panel">
+        <div class="ico"><svg viewBox="0 0 48 48"><path d="M6 14a4 4 0 014-4h8l4 5h16a4 4 0 014 4v17a4 4 0 01-4 4H10a4 4 0 01-4-4z"/></svg></div>
+        <div><h3 data-i18n="k17">Manual folders</h3><p data-i18n="k18">Optional deep scan of the drives you choose. Fits portable and manual installs.</p></div>
+        <span class="ghostword" aria-hidden="true">Folders</span>
+      </div>
+      <div class="panel sieve">
+        <div class="ico"><svg viewBox="0 0 48 48"><path d="M6 10h36L28 26v12l-8 4V26z"/></svg></div>
+        <div><h3 data-i18n="k19">Then it filters</h3><p data-i18n="k20">Only items you can actually launch make it into the library.</p>
+          <div class="chips"><b data-i18n="k21">Installers</b><b data-i18n="k22">Uninstallers</b><b data-i18n="k23">Broken shortcuts</b><b data-i18n="k24">Duplicates by name</b><b data-i18n="k25">Duplicates by path</b></div></div>
+        <span class="ghostword" aria-hidden="true">Clean</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ACT 5: sticky stack = capabilities -->
+<section class="tools" id="tools" aria-labelledby="tools-h">
+  <div class="wrap">
+    <span class="kick" data-i18n="k64">Tools</span>
+    <h2 class="big" id="tools-h" data-i18n="k26">Tools that each do something real.</h2>
+  </div>
+  <div class="stack" id="stack">
+    <article class="card" style="--i:0">
+      <div><span class="tg" data-i18n="k27">Smart library</span><h3 data-i18n="k30">Find a game in two letters</h3><p data-i18n="k36">Fuzzy search, collections, favorites and hidden items. Sort by most played or most recent, in three display densities.</p></div>
+      <div class="demo"><div class="search"><div class="in">cyb</div><ul><li style="--h:265"><i style="--h:265"></i>Cyber Drift</li><li><i style="--h:172"></i>Cyber Harbor</li><li><i style="--h:18"></i>Cybernetic Tales</li></ul></div></div>
+    </article>
+    <article class="card" style="--i:1">
+      <div><span class="tg">Performance Mode</span><h3 data-i18n="k31">A real performance mode</h3><p data-i18n="k37">Turns on Windows Game Mode and switches the actual power plan, a real change to the system.</p></div>
+      <div class="demo"><div class="tgl"><div class="sw"></div><small data-i18n="k42">Game Mode and power plan</small></div></div>
+    </article>
+    <article class="card" style="--i:2">
+      <div><span class="tg">Streak Tracker</span><h3 data-i18n="k32">Play-day streak</h3><p data-i18n="k38">Counts the days you played, from data stored on your own PC.</p></div>
+      <div class="demo"><div class="days"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    </article>
+    <article class="card" style="--i:3">
+      <div><span class="tg">System Monitor</span><h3 data-i18n="k33">Your PC in real time</h3><p data-i18n="k39">Live view of CPU, memory and disk load while you play.</p></div>
+      <div class="demo"><div class="mon"><div>CPU<span style="--v:.64"></span></div><div>RAM<span style="--v:.42"></span></div><div>Disk<span style="--v:.78"></span></div></div></div>
+    </article>
+    <article class="card" style="--i:4">
+      <div><span class="tg" data-i18n="k28">Analytics & insights</span><h3 data-i18n="k34">Understand what you play</h3><p data-i18n="k40">Recommendations and insights for each game, computed only from your own usage data.</p></div>
+      <div class="demo"><div class="bars"><i style="--v:38%"></i><i style="--v:72%"></i><i style="--v:54%"></i><i style="--v:92%"></i><i style="--v:63%"></i></div></div>
+    </article>
+    <article class="card" style="--i:5">
+      <div><span class="tg" data-i18n="k29">In the background</span><h3 data-i18n="k35">Updates itself, opens from anywhere</h3><p data-i18n="k41">Automatic background scan, daily or weekly, your choice. A global hotkey brings Playnest up over any window.</p></div>
+      <div class="demo"><div class="keys"><kbd>Ctrl</kbd><span>+</span><kbd>Shift</kbd><span>+</span><kbd>L</kbd></div></div>
+    </article>
+  </div>
+</section>
+
+<!-- ACT 6: wipe = change of state -->
+<section class="wipe" id="honest" aria-labelledby="hon-h">
+  <div class="pin">
+    <div class="side before">
+      <span class="kick" style="color:#ff9a8a" data-i18n="k43">Before</span>
+      <h2 data-i18n="k44">"Gaming tools" that were only decoration.</h2>
+      <ul><li data-i18n="k45">Invented numbers</li><li data-i18n="k46">Charts with no data behind them</li><li data-i18n="k47">Buttons that do nothing</li></ul>
+    </div>
+    <div class="side after" id="after">
+      <span class="kick" data-i18n="k48">Today</span>
+      <h2 id="hon-h" data-i18n="k49">What's there really works.</h2>
+      <ul>
+        <li data-i18n="k50">Every tool is wired to a real Windows API or to local data.</li>
+        <li data-i18n="k51">Everything runs on your PC, with no account and no cloud.</li>
+        <li data-i18n="k52">The only network call: game covers from SteamGridDB.</li>
+      </ul>
+    </div>
+    <div class="seam" id="seam"></div>
+  </div>
+</section>
+
+<!-- ACT 7: close -->
+<section class="wrap close" id="get" aria-labelledby="get-h">
+  <div>
+    <span class="kick" data-i18n="k66">Download</span>
+    <h2 id="get-h" data-i18n="k53">Your library, finally in order.</h2>
+    <p class="sub" data-i18n="k54">Installs in minutes. During the first scan the library already fills up, and covers arrive afterward.</p>
+    <a class="btn pri" href="https://github.com/ofirshudari1-ship-it/playnest/releases/latest" data-dl><span data-i18n="dl">Download for Windows</span><span aria-hidden="true">←</span></a>
+    <ul class="facts">
+      <li data-i18n="k55">Windows 10 and 11, 64-bit. No admin rights needed.</li>
+      <li data-i18n="k56">Installer in Hebrew or English; bilingual app UI with live RTL switching.</li>
+      <li data-i18n="k57">Version 3.22 · automatic background updates.</li>
+    </ul>
+  </div>
+  <div class="tilt" id="tilt"><img src="assets/hero.webp" width="1000" height="1000" loading="lazy" alt="A neat grid of game covers in one unified library, replacing scattered duplicate installers" data-i18n-alt="_alt"></div>
+</section>
+</main>
+
+<footer>
+  <span data-i18n="k58">Playnest. Everything runs locally on your PC.</span>
+  <a href="https://github.com/ofirshudari1-ship-it/playnest/releases/latest" data-i18n="k59">All versions on GitHub</a>
+</footer>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)}, $$=function(s,r){return [].slice.call((r||document).querySelectorAll(s))};
+var rm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(rm)document.documentElement.classList.add("rm");
+var clamp=function(v,a,b){return v<a?a:v>b?b:v};
+var sm=function(v,a,b){var t=clamp((v-a)/(b-a||1),0,1);return t*t*(3-2*t)};
+var lerp=function(a,b,t){return a+(b-a)*t};
+var ease=function(t){return 1-Math.pow(1-t,3)};
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* top bar */
+var bar=$("#bar");
+
+/* ---------- the field: one tile set, driven by progress f ---------- */
+var field=$("#field"),beam=$("#beam"),arc=$("#arc");
+var names=["Counter-Strike 2", "Dota 2", "Cyberpunk 2077", "Elden Ring", "The Witcher 3", "GTA V", "Red Dead 2", "Stardew Valley", "Terraria", "Hollow Knight", "Hades", "Valheim", "Baldur's Gate 3", "Deep Rock Galactic", "Rust", "PUBG", "Apex Legends", "Dead by Daylight", "Garry's Mod", "Portal 2", "Palworld", "Don't Starve Together", "Slay the Spire", "RimWorld", "Rainbow Six Siege", "Civilization VI", "God of War", "Hollow Knight: Silksong", "Crusader Kings III", "Lethal Company"];var covers=["730", "570", "1091500", "1245620", "292030", "271590", "1174180", "413150", "105600", "367520", "1145360", "892970", "1086940", "548430", "252490", "578080", "1172470", "381210", "4000", "620", "1623730", "322330", "646570", "294100", "359550", "289070", "1593500", "1030300", "1158310", "1966720"];
+var junkNames=["setup.exe","uninstall.exe","unins000.exe","vc_redist.x64","broken.lnk","installer.msi","crashhandler.exe","update.tmp"];
+var R=rng(7),tiles=[],G=30,games=[];
+function mk(cls,label,h,s,cv){var e=document.createElement("div");e.className="tile "+cls;e.style.setProperty("--h",h);e.dataset.s=s;e.innerHTML='<div class="art"></div><b class="nm"></b><s class="tag"></s>';$(".nm",e).textContent=label;if(cv){e.classList.add("cv");e.style.backgroundImage='url(assets/covers/'+cv+'.webp)'}field.appendChild(e);return e}
+for(var i=0;i<G;i++){var h=Math.round(R()*360),t={el:mk("game",names[i],h,i%4,covers[i]),k:"g",i:i,d:i%3,r:(R()-.5)*60,a:R(),b:R(),h:h};games.push(t);tiles.push(t)}
+for(i=0;i<9;i++){var o=games[Math.floor(R()*G)],e2=mk("dup",o.el.querySelector(".nm").textContent,o.h,o.el.dataset.s,covers[games.indexOf(o)]);$(".tag",e2).dataset.k="dup";$(".tag",e2).textContent="Duplicate";tiles.push({el:e2,k:"d",o:o,d:(i+1)%3,r:(R()-.5)*60,a:R(),b:R()})}
+for(i=0;i<8;i++){var e3=mk("junk",junkNames[i],0,0);$(".tag",e3).dataset.k=i===4?"broken":"notgame";$(".tag",e3).textContent=i===4?"Broken":"Not a game";tiles.push({el:e3,k:"j",d:i%3,r:(R()-.5)*50,a:R(),b:R(),dir:R()<.5?-1:1})}
+var W=0,H=0,TW=84,TH=112,cols=10,rows=3,gs=1,gridX0=0,gridY0=0,cw=0,ch=0;
+function layout(){
+  W=field.clientWidth;H=field.clientHeight;
+  var narrow=W<860;cols=narrow?5:10;rows=narrow?6:3;
+  TW=narrow?62:84;TH=Math.round(TW*4/3);
+  var boxW=Math.min(W-(narrow?32:200),narrow?W-32:1180),boxH=H*(narrow?.56:.56);
+  var gap=narrow?8:10;
+  var w=Math.min((boxW-gap*(cols-1))/cols,(boxH-gap*(rows-1))/rows*.75);
+  var hh=w*4/3;gs=w/TW;cw=w+gap;ch=hh+gap;
+  gridX0=(W-(cols*cw-gap))/2+w/2;
+  gridY0=(narrow?H*.12:H*.1)+hh/2;
+  tiles.forEach(function(t){t.el.style.width=TW+"px";t.el.style.height=TH+"px";
+    var m=TW;t.cx=m*.4+t.a*(W-m*.8);t.cy=m*.4+t.b*(H-m*.8);
+    t.s0=[.62,1,1.5][t.d]*(narrow?.85:1);
+    if(t.k==="g"){var c=t.i%cols,r=Math.floor(t.i/cols);t.gx=gridX0+c*cw;t.gy=gridY0+r*ch}
+  })
+}
+var arcTop=0,arcH=0,vh=innerHeight,sy=0,f=0;
+function place(t,x,y,r,s,o){t.el.style.transform="translate3d("+(x-TW/2).toFixed(1)+"px,"+(y-TH/2).toFixed(1)+"px,0) rotate("+r.toFixed(1)+"deg) scale("+s.toFixed(3)+")";t.el.style.opacity=o.toFixed(3)}
+var px=0,py=0;
+function drawField(){
+  var tag=sm(f,.3,.46),b=1-sm(f,.56,.74),bx=W*b;
+  var par=sy-arcTop;
+  beam.style.opacity=(f>.55&&f<.76)?1:0;beam.style.transform="translateX("+bx.toFixed(1)+"px)";
+  for(var n=0;n<tiles.length;n++){
+    var t=tiles[n],depth=t.d-1,x=t.cx,y=t.cy,r=t.r,s=t.s0,o=[.5,.9,.95][t.d];
+    var sorted=0;
+    if(t.k==="g"){sorted=ease(clamp((f-(.74+t.i/G*.1))/.09,0,1))}
+    var drift=(1-sorted);
+    y-= par*.16*(depth+.6)*drift; x+=px*14*depth*drift; y+=py*10*depth*drift;
+    if(t.k==="g"){
+      x=lerp(x,t.gx,sorted);y=lerp(y,t.gy,sorted);r=lerp(r,0,sorted);s=lerp(s,gs,sorted);o=lerp(o,1,sorted);
+      if(sorted<.01){var tg=$(".tag",t.el)}
+    }else{
+      var rem=clamp((t.cx-bx)/(W*.1)+.0,0,1); if(f<.56)rem=0; if(f>.74)rem=1;
+      t.el.firstChild&&0;
+      var tg2=t.el.lastChild;tg2.style.opacity=tag*(1-rem);
+      if(t.k==="j"){y-=rem*H*.5;x+=t.dir*rem*W*.12;r+=t.dir*rem*50;s*=1-.4*rem;o*=1-rem}
+      else{var tx=t.o.cx,ty=t.o.cy;var ogx=t.o.gx,ogy=t.o.gy;x=lerp(x,tx,rem);y=lerp(y,ty,rem);r=lerp(r,t.o.r,rem);s=lerp(s,t.o.s0,rem);o*=1-rem*rem}
+      if(o<.01){t.el.style.opacity=0;continue}
+    }
+    place(t,x,y,r,s,o);
+  }
+}
+
+/* ---------- copy lines driven by f ---------- */
+var lines=$$(".line[data-show]").map(function(el){var a=el.dataset.show.split(",").map(Number);return{el:el,a:a}});
+function drawCopy(){
+  lines.forEach(function(L){var a=L.a,o=sm(f,a[0],a[1])*(1-sm(f,a[2],a[3]));
+    L.el.style.opacity=o.toFixed(3);L.el.style.visibility=o<.02?"hidden":"visible";
+    L.el.style.transform="translateY("+((1-sm(f,a[0],a[1]))*28+sm(f,a[2],a[3])*-18).toFixed(1)+"px)";
+  })
+}
+
+/* ---------- pan ---------- */
+var panS=$("#sources"),track=$("#track"),panMax=0;
+function measurePan(){panMax=Math.max(0,track.scrollWidth-innerWidth)}
+/* ---------- stack ---------- */
+var cards=$$(".card");
+/* ---------- wipe ---------- */
+var wipeS=$("#honest"),after=$("#after"),seam=$("#seam");
+/* ---------- rail ---------- */
+var railA=$$(".rail a"),secs={arc:arc,sources:panS,tools:$("#tools"),honest:wipeS,get:$("#get")};
+
+var ticking=false;
+function frame(){
+  ticking=false;
+  sy=scrollY;vh=innerHeight;
+  bar.classList.toggle("on",sy>40);
+  var ar=arc.getBoundingClientRect();arcTop=sy+ar.top;arcH=arc.offsetHeight;
+  f=clamp((sy-arcTop)/(arcH-vh),0,1);
+  if(ar.bottom>-100&&ar.top<vh){drawField();drawCopy()}
+  var pr=panS.getBoundingClientRect();
+  if(pr.bottom>-50&&pr.top<vh){var p=clamp(-pr.top/(panS.offsetHeight-vh),0,1);track.style.transform="translate3d("+(p*panMax).toFixed(1)+"px,0,0)"}
+  cards.forEach(function(c,i){
+    var nx=cards[i+1];if(nx){var d=clamp(1-(nx.getBoundingClientRect().top-c.getBoundingClientRect().top)/(vh*.6),0,1);c.style.transform="scale("+(1-d*.06).toFixed(3)+")"}
+    var r=c.getBoundingClientRect();c.classList.toggle("in-view",r.top<vh*.7&&r.bottom>0);
+  });
+  var wr=wipeS.getBoundingClientRect();
+  if(wr.bottom>-50&&wr.top<vh){var q=clamp(-wr.top/(wipeS.offsetHeight-vh),0,1),w=sm(q,.12,.8)*100;
+    after.style.clipPath="inset(0 0 0 "+(100-w)+"%)";
+    seam.style.transform="translateX("+(-(w/100)*innerWidth).toFixed(1)+"px)";seam.style.opacity=(w>1&&w<99)?1:0}
+  var cur="arc";for(var k in secs){var rr=secs[k].getBoundingClientRect();if(rr.top<vh*.5)cur=k}
+  railA.forEach(function(a){a.classList.toggle("on",a.dataset.act===cur)});
+}
+function req(){if(!ticking){ticking=true;requestAnimationFrame(frame)}}
+function init(){layout();measurePan();frame()}
+addEventListener("scroll",req,{passive:true});
+addEventListener("resize",function(){layout();measurePan();req()});
+addEventListener("pointermove",function(e){px=e.clientX/innerWidth-.5;py=e.clientY/innerHeight-.5;if(f<.3)req();
+  var t=$("#tilt").getBoundingClientRect();if(t.top<innerHeight&&t.bottom>0){var im=$("#tilt img");im.style.setProperty("--ry",(px*14).toFixed(1)+"deg");im.style.setProperty("--rx",(-py*10).toFixed(1)+"deg")}},{passive:true});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){measurePan();req()});
+
+/* ---------- i18n: English default, he / ru / es switch ---------- */
+var D={"en": {"k0": "Your library. As it <em>really is.</em>", "k1": "Playnest scans your PC, filters out the junk, and gives back one tidy library.", "k2": "How it works", "k3": "Installers listed as games.", "k4": "The same game, twice.", "k5": "Shortcuts that lead nowhere.", "k6": "Playnest scans your PC.", "k7": "Filters out the junk.<br>Merges duplicates.", "k8": "Everything in one place.", "k9": "One library, only things you can actually launch.", "k10": "Where it comes from", "k11": "Four sources. One library.", "k12": "Playnest reads every place a game can hide and merges it all into a single view.", "k13": "Reads all your Steam libraries, on every drive.", "k14": "Detects games installed through Epic, no setup needed.", "k15": "Windows registry", "k16": "Finds software and games you installed any way, even without a launcher.", "k17": "Manual folders", "k18": "Optional deep scan of the drives you choose. Fits portable and manual installs.", "k19": "Then it filters", "k20": "Only items you can actually launch make it into the library.", "k21": "Installers", "k22": "Uninstallers", "k23": "Broken shortcuts", "k24": "Duplicates by name", "k25": "Duplicates by path", "k26": "Tools that each do something real.", "k27": "Smart library", "k28": "Analytics & insights", "k29": "In the background", "k30": "Find a game in two letters", "k31": "A real performance mode", "k32": "Play-day streak", "k33": "Your PC in real time", "k34": "Understand what you play", "k35": "Updates itself, opens from anywhere", "k36": "Fuzzy search, collections, favorites and hidden items. Sort by most played or most recent, in three display densities.", "k37": "Turns on Windows Game Mode and switches the actual power plan, a real change to the system.", "k38": "Counts the days you played, from data stored on your own PC.", "k39": "Live view of CPU, memory and disk load while you play.", "k40": "Recommendations and insights for each game, computed only from your own usage data.", "k41": "Automatic background scan, daily or weekly, your choice. A global hotkey brings Playnest up over any window.", "k42": "Game Mode and power plan", "k43": "Before", "k44": "\"Gaming tools\" that were only decoration.", "k45": "Invented numbers", "k46": "Charts with no data behind them", "k47": "Buttons that do nothing", "k48": "Today", "k49": "What's there really works.", "k50": "Every tool is wired to a real Windows API or to local data.", "k51": "Everything runs on your PC, with no account and no cloud.", "k52": "The only network call: game covers from SteamGridDB.", "k53": "Your library, finally in order.", "k54": "Installs in minutes. During the first scan the library already fills up, and covers arrive afterward.", "k55": "Windows 10 and 11, 64-bit. No admin rights needed.", "k56": "Installer in Hebrew or English; bilingual app UI with live RTL switching.", "k57": "Version 3.22 · automatic background updates.", "k58": "Playnest. Everything runs locally on your PC.", "k59": "All versions on GitHub", "k60": "Order", "k61": "Sources", "k62": "Honesty", "k63": "Tools", "k64": "Tools", "k65": "Download", "k66": "Download", "dl": "Download for Windows", "_dup": "Duplicate", "_notgame": "Not a game", "_broken": "Broken", "_title": "Playnest | Your game library, as it really is", "_desc": "Playnest scans your PC, filters out installers and duplicates, and shows all your games in one place. Real tools, runs locally, no account.", "_alt": "A neat grid of game covers in one unified library, replacing scattered duplicate installers", "_arc": "How Playnest organizes a library", "_nav": "Chapters"}, "he": {"k0": "הספרייה שלך. כמו שהיא <em>באמת.</em>", "k1": "Playnest סורק את המחשב, מסנן את הזבל, ומחזיר ספרייה אחת מסודרת.", "k2": "איך זה עובד", "k3": "קבצי התקנה שמוצגים כמשחקים.", "k4": "אותו משחק, פעמיים.", "k5": "קיצורים שמובילים לשום מקום.", "k6": "Playnest סורק את המחשב.", "k7": "מסנן את הזבל.<br>מאחד כפילויות.", "k8": "הכול במקום אחד.", "k9": "ספרייה אחת, רק דברים שאפשר באמת להפעיל.", "k10": "מאיפה זה מגיע", "k11": "ארבעה מקורות. ספרייה אחת.", "k12": "Playnest קורא כל מקום שבו משחק יכול להתחבא, ומאחד הכול לתצוגה אחת.", "k13": "קורא את כל ספריות Steam שלך, בכל הדיסקים.", "k14": "מזהה את המשחקים שהותקנו דרך Epic, בלי הגדרות.", "k15": "רישום Windows", "k16": "מוצא תוכנות ומשחקים שהתקנת בכל דרך, גם בלי launcher.", "k17": "תיקיות ידניות", "k18": "סריקה עמוקה אופציונלית של הדיסקים שתבחר. מתאימה ל-Portable ולהתקנות ידניות.", "k19": "ואז מסננים", "k20": "רק פריטים שאפשר להפעיל באמת נכנסים לספרייה.", "k21": "מתקינים", "k22": "מסירים", "k23": "קיצורים שבורים", "k24": "כפילויות לפי שם", "k25": "כפילויות לפי נתיב", "k26": "כלים שעושים משהו אמיתי.<br>לא יותר, לא פחות.", "k27": "ספרייה חכמה", "k28": "אנליטיקה ותובנות", "k29": "ברקע", "k30": "מוצאים משחק בשתי אותיות", "k31": "מצב ביצועים אמיתי", "k32": "רצף ימי משחק", "k33": "המחשב בזמן אמת", "k34": "מבינים מה אתה משחק", "k35": "מתעדכן לבד, נפתח מכל מקום", "k36": "חיפוש מטושטש, אוספים, מועדפים ופריטים מוסתרים. מיון לפי הכי שוחקתי או הכי אחרון, ושלוש צפיפויות תצוגה.", "k37": "מפעיל את Game Mode של Windows ומחליף את תוכנית החשמל בפועל. לא אנימציה, שינוי אמיתי במערכת.", "k38": "סופר את הימים שבהם שיחקת, מנתונים שנשמרים אצלך על המחשב.", "k39": "מעקב חי אחרי העומס על המעבד, הזיכרון והדיסק בזמן שאתה משחק.", "k40": "המלצות ותובנות על כל משחק, מחושבות רק מנתוני השימוש שלך.", "k41": "סריקה אוטומטית ברקע, יומית או שבועית, לבחירתך. קיצור מקלדת גלובלי מקפיץ את Playnest מול כל חלון.", "k42": "Game Mode ותוכנית חשמל", "k43": "פעם", "k44": "\"כלי גיימינג\" שהם רק עיצוב.", "k45": "מספרים שהומצאו", "k46": "גרפים בלי נתונים מאחוריהם", "k47": "כפתורים שלא עושים כלום", "k48": "היום", "k49": "מה שיש, עובד באמת.", "k50": "כל כלי מחובר ל-API אמיתי של Windows או לנתונים מקומיים.", "k51": "הכול רץ אצלך על המחשב. בלי חשבון, בלי ענן.", "k52": "קריאת הרשת היחידה: עטיפות משחקים מ-SteamGridDB.", "k53": "הספרייה שלך, מסודרת סוף סוף.", "k54": "התקנה בדקות. בזמן הסריקה הראשונה הספרייה כבר מתמלאת, והעטיפות מגיעות אחר כך.", "k55": "Windows 10 ו-11, 64 ביט. בלי הרשאות מנהל.", "k56": "מתקין בעברית או באנגלית, ממשק דו-לשוני עם החלפת RTL חיה.", "k57": "גרסה 3.22 · עדכונים אוטומטיים ברקע.", "k58": "Playnest. הכול רץ מקומית על המחשב שלך.", "k59": "כל הגרסאות ב-GitHub", "k60": "הסדר", "k61": "מקורות", "k62": "יושר", "k63": "כלים", "k64": "כלים", "k65": "הורדה", "k66": "הורדה", "dl": "הורדה ל-Windows", "_dup": "כפול", "_notgame": "לא משחק", "_broken": "שבור", "_title": "Playnest | ספריית המשחקים שלך, כמו שהיא באמת", "_desc": "Playnest סורק את המחשב, מסנן קבצי התקנה וכפילויות, ומציג את כל המשחקים במקום אחד. כלים אמיתיים, הכול רץ מקומית, בלי חשבון.", "_alt": "רשת מסודרת של עטיפות משחקים בספרייה אחת מאוחדת, במקום התקנות כפולות מפוזרות", "_arc": "איך Playnest מסדר ספרייה", "_nav": "פרקים"}, "ru": {"k0": "Ваша библиотека. Такая, <em>как есть.</em>", "k1": "Playnest сканирует ПК, отсеивает мусор и возвращает одну аккуратную библиотеку.", "k2": "Как это работает", "k3": "Установщики в списке игр.", "k4": "Одна игра, дважды.", "k5": "Ярлыки в никуда.", "k6": "Playnest сканирует ваш ПК.", "k7": "Отсеивает мусор.<br>Объединяет дубликаты.", "k8": "Всё в одном месте.", "k9": "Одна библиотека, только то, что реально запускается.", "k10": "Откуда это берётся", "k11": "Четыре источника. Одна библиотека.", "k12": "Playnest читает все места, где может прятаться игра, и сводит всё в один вид.", "k13": "Читает все ваши библиотеки Steam на всех дисках.", "k14": "Находит игры, установленные через Epic, без настройки.", "k15": "Реестр Windows", "k16": "Находит программы и игры, установленные любым способом, даже без лаунчера.", "k17": "Папки вручную", "k18": "Необязательное глубокое сканирование выбранных дисков. Подходит для portable и ручных установок.", "k19": "Затем фильтрует", "k20": "В библиотеку попадает только то, что реально запускается.", "k21": "Установщики", "k22": "Деинсталляторы", "k23": "Битые ярлыки", "k24": "Дубликаты по имени", "k25": "Дубликаты по пути", "k26": "Инструменты, которые делают реальное дело.<br>Не больше и не меньше.", "k27": "Умная библиотека", "k28": "Аналитика и инсайты", "k29": "В фоне", "k30": "Найдите игру по двум буквам", "k31": "Настоящий режим производительности", "k32": "Серия игровых дней", "k33": "ПК в реальном времени", "k34": "Поймите, во что вы играете", "k35": "Обновляется сам, открывается откуда угодно", "k36": "Нечёткий поиск, коллекции, избранное и скрытые элементы. Сортировка по времени игры или недавности, три плотности отображения.", "k37": "Включает игровой режим Windows и переключает реальный план электропитания. Не анимация, а реальное изменение системы.", "k38": "Считает дни, когда вы играли, по данным, которые хранятся на вашем ПК.", "k39": "Живой обзор нагрузки на процессор, память и диск, пока вы играете.", "k40": "Рекомендации и инсайты по каждой игре, вычисленные только из ваших данных об использовании.", "k41": "Автоматическое сканирование в фоне, раз в день или раз в неделю на ваш выбор. Глобальная горячая клавиша вызывает Playnest поверх любого окна.", "k42": "Игровой режим и план питания", "k43": "Раньше", "k44": "«Игровые инструменты», которые были лишь декорацией.", "k45": "Выдуманные цифры", "k46": "Графики без данных за ними", "k47": "Кнопки, которые ничего не делают", "k48": "Сегодня", "k49": "То, что есть, действительно работает.", "k50": "Каждый инструмент подключён к реальному API Windows или к локальным данным.", "k51": "Всё работает на вашем ПК. Без аккаунта и облака.", "k52": "Единственный сетевой запрос: обложки игр с SteamGridDB.", "k53": "Ваша библиотека, наконец, в порядке.", "k54": "Установка за минуты. Во время первого сканирования библиотека уже наполняется, а обложки подтягиваются позже.", "k55": "Windows 10 и 11, 64 бита. Права администратора не нужны.", "k56": "Установщик на иврите или английском; двуязычный интерфейс с живым переключением RTL.", "k57": "Версия 3.22 · автоматические обновления в фоне.", "k58": "Playnest. Всё работает локально на вашем ПК.", "k59": "Все версии на GitHub", "k60": "Порядок", "k61": "Источники", "k62": "Честность", "k63": "Инструменты", "k64": "Инструменты", "k65": "Скачать", "k66": "Скачать", "dl": "Скачать для Windows", "_dup": "Дубликат", "_notgame": "Не игра", "_broken": "Сломан", "_title": "Playnest | Ваша библиотека игр, как она есть", "_desc": "Playnest сканирует ПК, отсеивает установщики и дубликаты и показывает все игры в одном месте. Реальные инструменты, работает локально, без аккаунта.", "_alt": "Аккуратная сетка обложек игр в единой библиотеке вместо разбросанных дубликатов установщиков", "_arc": "Как Playnest наводит порядок в библиотеке", "_nav": "Разделы"}, "es": {"k0": "Tu biblioteca. Como <em>realmente es.</em>", "k1": "Playnest escanea tu PC, descarta la basura y te devuelve una biblioteca ordenada.", "k2": "Cómo funciona", "k3": "Instaladores que aparecen como juegos.", "k4": "El mismo juego, dos veces.", "k5": "Accesos directos que no llevan a nada.", "k6": "Playnest escanea tu PC.", "k7": "Descarta la basura.<br>Une los duplicados.", "k8": "Todo en un solo lugar.", "k9": "Una biblioteca, solo lo que realmente puedes ejecutar.", "k10": "De dónde sale", "k11": "Cuatro fuentes. Una biblioteca.", "k12": "Playnest lee todos los lugares donde puede esconderse un juego y lo une en una sola vista.", "k13": "Lee todas tus bibliotecas de Steam, en cualquier disco.", "k14": "Detecta los juegos instalados con Epic, sin configurar nada.", "k15": "Registro de Windows", "k16": "Encuentra programas y juegos instalados de cualquier forma, incluso sin launcher.", "k17": "Carpetas manuales", "k18": "Escaneo profundo opcional de los discos que elijas. Ideal para versiones portátiles e instalaciones manuales.", "k19": "Después filtra", "k20": "Solo entra en la biblioteca lo que realmente se puede ejecutar.", "k21": "Instaladores", "k22": "Desinstaladores", "k23": "Accesos rotos", "k24": "Duplicados por nombre", "k25": "Duplicados por ruta", "k26": "Herramientas que hacen algo real.<br>Ni más, ni menos.", "k27": "Biblioteca inteligente", "k28": "Analítica y datos", "k29": "En segundo plano", "k30": "Encuentra un juego con dos letras", "k31": "Un modo de rendimiento real", "k32": "Racha de días jugando", "k33": "Tu PC en tiempo real", "k34": "Entiende a qué juegas", "k35": "Se actualiza solo y se abre desde cualquier sitio", "k36": "Búsqueda aproximada, colecciones, favoritos y elementos ocultos. Ordena por más jugado o más reciente, con tres densidades de vista.", "k37": "Activa el Modo Juego de Windows y cambia el plan de energía real. No es una animación, es un cambio real en el sistema.", "k38": "Cuenta los días que jugaste, con datos guardados en tu propio PC.", "k39": "Vista en vivo de la carga de CPU, memoria y disco mientras juegas.", "k40": "Recomendaciones y datos de cada juego, calculados solo con tus propios datos de uso.", "k41": "Escaneo automático en segundo plano, diario o semanal, a tu elección. Un atajo global trae Playnest al frente sobre cualquier ventana.", "k42": "Modo Juego y plan de energía", "k43": "Antes", "k44": "«Herramientas gaming» que eran pura decoración.", "k45": "Números inventados", "k46": "Gráficos sin datos detrás", "k47": "Botones que no hacen nada", "k48": "Hoy", "k49": "Lo que hay, funciona de verdad.", "k50": "Cada herramienta usa una API real de Windows o datos locales.", "k51": "Todo se ejecuta en tu PC. Sin cuenta, sin nube.", "k52": "La única llamada de red: carátulas de juegos desde SteamGridDB.", "k53": "Tu biblioteca, por fin en orden.", "k54": "Se instala en minutos. Durante el primer escaneo la biblioteca ya se llena y las carátulas llegan después.", "k55": "Windows 10 y 11, 64 bits. No requiere permisos de administrador.", "k56": "Instalador en hebreo o inglés; interfaz bilingüe con cambio RTL en vivo.", "k57": "Versión 3.22 · actualizaciones automáticas en segundo plano.", "k58": "Playnest. Todo se ejecuta localmente en tu PC.", "k59": "Todas las versiones en GitHub", "k60": "Orden", "k61": "Fuentes", "k62": "Honestidad", "k63": "Herramientas", "k64": "Herramientas", "k65": "Descarga", "k66": "Descarga", "dl": "Descargar para Windows", "_dup": "Duplicado", "_notgame": "No es juego", "_broken": "Roto", "_title": "Playnest | Tu biblioteca de juegos, tal como es", "_desc": "Playnest escanea tu PC, descarta instaladores y duplicados y muestra todos tus juegos en un solo lugar. Herramientas reales, funciona en local, sin cuenta.", "_alt": "Una cuadrícula ordenada de carátulas de juegos en una biblioteca unificada, en lugar de instaladores duplicados dispersos", "_arc": "Cómo Playnest ordena una biblioteca", "_nav": "Capítulos"}};
+var DIRS={en:"ltr",he:"rtl",ru:"ltr",es:"ltr"};
+function setLang(l,save){
+  var d=D[l];if(!d)l="en",d=D.en;
+  document.documentElement.lang=l;document.documentElement.dir=DIRS[l];
+  $$("[data-i18n]").forEach(function(e){e.innerHTML=d[e.dataset.i18n]});
+  $$("[data-i18n-aria]").forEach(function(e){e.setAttribute("aria-label",d[e.dataset.i18nAria])});
+  $$("[data-i18n-alt]").forEach(function(e){e.setAttribute("alt",d[e.dataset.i18nAlt])});
+  $$(".tag[data-k]").forEach(function(e){e.textContent=d["_"+e.dataset.k]});
+  document.title=d._title;
+  var m=$('meta[name="description"]');if(m)m.setAttribute("content",d._desc);
+  var og=$('meta[property="og:title"]');if(og)og.setAttribute("content",d._title);
+  $$(".langs button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.lang===l?"true":"false")});
+  if(save){try{localStorage.setItem("pn-lang",l)}catch(e){}}
+  measurePan();req();
+}
+$$(".langs button").forEach(function(b){b.addEventListener("click",function(){setLang(b.dataset.lang,true)})});
+(function(){var l="en";try{var q=new URLSearchParams(location.search).get("lang");l=(q&&D[q])?q:(localStorage.getItem("pn-lang")||"en")}catch(e){}
+  if(l!=="en")setLang(l,false)})();
+addEventListener("load",init);
+if(rm){tiles.forEach(function(t){t.el.style.display="none"});
+  /* static ordered grid for reduced motion */
+  layout();f=1;games.forEach(function(t,i){t.el.style.display="";t.el.style.position="relative";t.el.style.transform="";t.el.style.opacity=1});
+  field.style.display="flex";field.style.flexWrap="wrap";field.style.gap="8px";field.style.padding="80px clamp(20px,6vw,96px) 0";field.style.overflow="visible";field.style.height="auto";
+  $$(".card").forEach(function(c){c.classList.add("in-view")});
+}else init();
+})();
+</script>
+</body>
+</html>
